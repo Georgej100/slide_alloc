@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include "libslide.h"
 
-heap_t heap;
 
 void* worker(void* arg)
 {
@@ -11,7 +10,7 @@ void* worker(void* arg)
     
     for (int i = 0; i < 100; i++)
     {
-        ids[i] = salloc(&heap, (rand() % (200 - 1 + 1) + 1));
+        ids[i] = salloc((rand() % (200 - 1 + 1) + 1));
         if(ids[i] < 0)
         {
             printf("A\n");
@@ -30,7 +29,7 @@ void* worker(void* arg)
 
 int main(void)
 {
-    if(heap_init(&heap, 1000 * 4096, 90000) != 0)
+    if(heap_init(1000 * 4096, 90000) != 0)
     {
         perror("heap init failed");
         return -1;
@@ -48,21 +47,21 @@ int main(void)
         pthread_join(thread[i], NULL);
     }
 
-    print_heap(&heap);
+    print_heap();
     //print_master_table(&master_table);
     
     
     
     printf("__________________________\n");
 
-    table_id_t id = salloc(&heap, 13);
+    table_id_t id = salloc(13);
     id = id;
 
-    bubble_compact(&heap);
+    bubble_compact();
 
     
     
-    print_heap(&heap);
+    print_heap();
 
     while(1) {}
 

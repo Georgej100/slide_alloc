@@ -8,11 +8,11 @@
 #include "master_table.h"
 #include "heap_manager.h"
 
+heap_t global_heap;
 
-int heap_init(heap_t* heap, size_t initial_size, size_t num_entries)
+int heap_init(size_t initial_size, size_t num_entries)
 {
     ASSERT_RET(initial_size > sizeof(heap_chunk_t) + 1, HEAP_INIT_LOW_MEMORY);
-    ASSERT_RET(heap != NULL, HEAP_INIT_INVALID_HEAP);
 
     void* table = get_memory(num_entries * sizeof(table_entry_t));
     if(table == NULL)
@@ -26,8 +26,8 @@ int heap_init(heap_t* heap, size_t initial_size, size_t num_entries)
         return -1;
     }
 
-    heap->master_table = &global_table_state;
-    heap->memory = heap_memory;
+    global_heap.master_table = &global_table_state;
+    global_heap.memory = heap_memory;
     master_table_init(table, num_entries);
 
     heap_chunk_t* first = (heap_chunk_t*)heap_memory;
@@ -40,14 +40,13 @@ int heap_init(heap_t* heap, size_t initial_size, size_t num_entries)
         .size = initial_size,
     };
 
-    atomic_store(&heap->state, tmp);
+    atomic_store(&global_heap.state, tmp);
 
     return HEAP_INIT_SUCCESS;
 }
 
-table_id_t salloc(heap_t* heap, size_t size)
+table_id_t salloc(size_t size)
 {
-    ASSERT_RET(heap != NULL, HEAP_ALLOC_INVALID_HEAP);
     ASSERT_RET(size > 0, HEAP_ALLOC_TOO_SMALL);
 
     table_id_t id;
@@ -56,7 +55,7 @@ table_id_t salloc(heap_t* heap, size_t size)
     if (id < 0)
         return HEAP_ALLOC_NO_IDS;
 
-    heap_state_t current = atomic_load(&heap->state);
+    heap_state_t current = atomic_load(&global_heap.state);
     heap_state_t next;
 
     size_t required = sizeof(heap_chunk_t) + size;
@@ -75,7 +74,7 @@ table_id_t salloc(heap_t* heap, size_t size)
         next.size = (next.size - required) + INC_BUFFER;
 
     } while (!atomic_compare_exchange_weak(
-        &heap->state,
+        &global_heap.state,
         &current,
         next
     ));

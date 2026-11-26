@@ -38,6 +38,8 @@ typedef struct
     _Atomic heap_state_t state;
 } heap_t;
 
+extern heap_t global_heap;
+
 /*
  * Initialises the user given heap pointer
  *  Memory must be valid 
@@ -46,9 +48,9 @@ typedef struct
  *  Returns 0 on success or error code beginning in HEAP_INIT
  *
  * */
-int heap_init(heap_t* heap, size_t initial_size, size_t num_entries);
+int heap_init(size_t initial_size, size_t num_entries);
 
-table_id_t salloc(heap_t* heap, size_t size);
+table_id_t salloc(size_t size);
 
 int sfree(table_id_t id);
 

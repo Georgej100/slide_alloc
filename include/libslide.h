@@ -1,57 +1,13 @@
 #pragma once
 #include <stdint.h>
 
-typedef struct 
-{
-    uint16_t flags;
-    int8_t reference_count;
-} controls_t;
-
-typedef struct table_entry_t table_entry_t;
-struct table_entry_t 
-{
-    //union 
-    //{
-        void* raw;
-        table_entry_t* next;
-    //};
-
-    _Atomic controls_t controls;
-};
 
 typedef short table_id_t;
 
-typedef struct 
-{
-    table_entry_t* entries;
-    _Atomic table_entry_t* head;
-    uint32_t amount_entries;
-} master_table_t;
 
-typedef struct
-{
-    size_t size;
-    table_id_t id; 
-    _Atomic uint8_t flags;
-} heap_chunk_t;
+int heap_init(size_t initial_size, size_t num_entries);
 
-typedef struct
-{
-    heap_chunk_t* head;
-    size_t size;
-} heap_state_t;
-
-typedef struct
-{
-    void* memory;
-    void* memory_request_callback;
-    master_table_t* master_table;
-    _Atomic heap_state_t state;
-} heap_t;
-
-int heap_init(heap_t* heap, size_t initial_size, size_t num_entries);
-
-table_id_t salloc(heap_t* heap, size_t size);
+table_id_t salloc(size_t size);
 
 int sfree(table_id_t id);
 
@@ -59,8 +15,8 @@ void* dereference(table_id_t id);
 
 int exit_dereference(table_id_t id);
 
-int bubble_compact(heap_t* heap);
+int bubble_compact();
 
-void print_heap(heap_t* heap);
+void print_heap();
 
-void print_master_table(master_table_t* master);
+void print_master_table();
