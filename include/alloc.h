@@ -46,7 +46,7 @@ typedef struct
  *  Returns 0 on success or error code beginning in HEAP_INIT
  *
  * */
-int heap_init(heap_t* heap, size_t initial_size);
+int heap_init(heap_t* heap, size_t initial_size, master_table_t* master_table, size_t num_entries);
 
 table_id_t salloc(heap_t* heap, size_t size);
 

@@ -14,8 +14,8 @@
 
 typedef struct 
 {
-    int8_t reference_count;
     uint16_t flags;
+    int8_t reference_count;
 } controls_t;
 
 typedef struct table_entry_t table_entry_t;

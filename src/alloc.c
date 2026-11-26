@@ -1,8 +1,6 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <threads.h>
-#include <sys/mman.h>
-#include <unistd.h>
 #include <stdio.h>
 #include "alloc.h"
 #include "assert.h"
@@ -11,16 +9,28 @@
 #include "heap_manager.h"
 
 
-int heap_init(heap_t* heap, size_t initial_size)
+int heap_init(heap_t* heap, size_t initial_size, master_table_t* master_table, size_t num_entries)
 {
     ASSERT_RET(initial_size > sizeof(heap_chunk_t) + 1, HEAP_INIT_LOW_MEMORY);
     ASSERT_RET(heap != NULL, HEAP_INIT_INVALID_HEAP);
 
-    void* heap_memory = mmap(NULL, initial_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    void* table = get_memory(num_entries * sizeof(table_entry_t));
+    if(table == NULL)
+    {
+        return -1;
+    }
+
+    void* heap_memory = get_memory(initial_size);
     if(heap_memory == NULL)
     {
         return -1;
     }
+
+    heap->master_table = master_table;
+    heap->memory = heap_memory;
+    heap->master_table->amount_entries = num_entries;
+    heap->master_table->entries = table;
+    master_table_init(master_table, table, num_entries);
 
     heap_chunk_t* first = (heap_chunk_t*)heap_memory;
     first->size = (initial_size) - sizeof(heap_chunk_t);
@@ -33,7 +43,6 @@ int heap_init(heap_t* heap, size_t initial_size)
     };
 
     atomic_store(&heap->state, tmp);
-    heap->memory = heap_memory;
 
     return HEAP_INIT_SUCCESS;
 }
@@ -59,17 +68,13 @@ table_id_t salloc(heap_t* heap, size_t size)
         
         if(current.size < required)
         {
-            //if(change_heap_memory(required + INC_BUFFER) == NULL)
-            //{
-                return HEAP_ALLOC_TOO_SMALL;
-            //}
-            //printf("INC\n");
+            return HEAP_ALLOC_TOO_SMALL;   
         }
         next = current;
 
         next.head = (void*)current.head + required;
 
-        next.size = (next.size - required); //+ INC_BUFFER;
+        next.size = (next.size - required) + INC_BUFFER;
 
     } while (!atomic_compare_exchange_weak(
         &heap->state,
