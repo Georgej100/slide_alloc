@@ -8,12 +8,15 @@
 
 #include <stdio.h>
 
+table_entry_t* global_table;
+
 int master_table_init(master_table_t* master_table, void* entries, unsigned int num)
 {
     ASSERT_RET(master_table != NULL, MASTER_INIT_NO_TABLE);
 
     master_table->amount_entries = num;
     master_table->entries = entries;
+    global_table = entries;
 
     for (uint32_t id = 0; id < master_table->amount_entries; id++) 
     {
@@ -56,7 +59,7 @@ int get_next_id(master_table_t* master_table, table_id_t* id) {
     } while (1);
 
     
-    *id = ENTRY_ID_FROM_ADDR(master_table->entries, new_node);
+    *id = ENTRY_ID_FROM_ADDR(global_table, new_node);
 
     controls_t controls = {
         .flags = ENTRY_USE_MASK,

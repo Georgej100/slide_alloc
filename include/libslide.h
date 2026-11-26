@@ -55,9 +55,9 @@ table_id_t salloc(heap_t* heap, size_t size);
 
 int sfree(heap_t* heap, table_id_t id);
 
-void* dereference(heap_t* heap, table_id_t id);
+void* dereference(table_id_t id);
 
-int exit_dereference(heap_t* heap, table_id_t id);
+int exit_dereference(table_id_t id);
 
 int bubble_compact(heap_t* heap);
 

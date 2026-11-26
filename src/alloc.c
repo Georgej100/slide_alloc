@@ -86,7 +86,7 @@ table_id_t salloc(heap_t* heap, size_t size)
 
     setup_chunk((void*)chunk, size, id, CHUNK_USE_MASK);
 
-    heap->master_table->entries[id].raw = (void*)chunk + sizeof(heap_chunk_t);
+    global_table[id].raw = (void*)chunk + sizeof(heap_chunk_t);
 
     return id;
 }
@@ -101,7 +101,7 @@ void setup_chunk(heap_chunk_t* chunk, size_t size, table_id_t id, uint8_t flags)
 
 int sfree(heap_t* heap, table_id_t id)
 {
-    controls_t old_master = atomic_load(&heap->master_table->entries[id].controls);
+    controls_t old_master = atomic_load(&global_table[id].controls);
     controls_t new_master = old_master;
 
     do {
@@ -118,9 +118,9 @@ int sfree(heap_t* heap, table_id_t id)
         CLEAR_FLAG(new_master.flags, ENTRY_USE_MASK);
         new_master.reference_count = 0;
 
-    } while (!atomic_compare_exchange_weak(&heap->master_table->entries[id].controls, &old_master, new_master));
+    } while (!atomic_compare_exchange_weak(&global_table[id].controls, &old_master, new_master));
 
-    heap_chunk_t* entry = (void*)heap->master_table->entries[id].raw - sizeof(heap_chunk_t);
+    heap_chunk_t* entry = (void*)global_table[id].raw - sizeof(heap_chunk_t);
     CLEAR_FLAG(entry->flags, CHUNK_USE_MASK);
     entry->flags = 0;
     entry->id = -1;
@@ -130,9 +130,9 @@ int sfree(heap_t* heap, table_id_t id)
     return 0;
 }
 
-void* dereference(heap_t* heap, table_id_t id)
+void* dereference(table_id_t id)
 {
-    controls_t current = atomic_load(&heap->master_table->entries[id].controls);
+    controls_t current = atomic_load(&global_table[id].controls);
     controls_t new = current;
 
     do
@@ -145,15 +145,15 @@ void* dereference(heap_t* heap, table_id_t id)
 
         while(current.reference_count == -1);
         new.reference_count += 1;
-    } while (!atomic_compare_exchange_weak(&heap->master_table->entries[id].controls, &current, new));
+    } while (!atomic_compare_exchange_weak(&global_table[id].controls, &current, new));
 
-    return heap->master_table->entries[id].raw;
+    return global_table[id].raw;
     
 }
 
-int exit_dereference(heap_t* heap, table_id_t id)
+int exit_dereference(table_id_t id)
 {
-    controls_t current = atomic_load(&heap->master_table->entries[id].controls);
+    controls_t current = atomic_load(&global_table[id].controls);
     controls_t new = current;
 
     do
@@ -163,7 +163,7 @@ int exit_dereference(heap_t* heap, table_id_t id)
             return -1;
         }
         new.reference_count -= 1;
-    } while (!atomic_compare_exchange_weak(&heap->master_table->entries[id].controls, &current, new));
+    } while (!atomic_compare_exchange_weak(&global_table[id].controls, &current, new));
 
     return 0;
     

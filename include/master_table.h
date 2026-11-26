@@ -12,6 +12,8 @@
 
 #define ENTRY_USE_MASK (1 << 0)
 
+
+
 typedef struct 
 {
     uint16_t flags;
@@ -38,6 +40,8 @@ typedef struct
     _Atomic table_entry_t* head;
     uint32_t amount_entries;
 } master_table_t;
+
+extern table_entry_t* global_table;
 
 
 int master_table_init(master_table_t* master_table, void* entries, unsigned int num);

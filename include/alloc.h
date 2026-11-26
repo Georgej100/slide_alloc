@@ -54,6 +54,6 @@ int sfree(heap_t* heap, table_id_t id);
 
 void setup_chunk(heap_chunk_t* chunk, size_t size, table_id_t id, uint8_t flags);
 
-void* dereference(heap_t* heap, table_id_t id);
+void* dereference(table_id_t id);
 
-int exit_dereference(heap_t* heap, table_id_t id);
+int exit_dereference(table_id_t id);
