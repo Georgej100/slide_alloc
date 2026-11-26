@@ -3,6 +3,7 @@
 #include "alloc.h"
 #include "masks.h"
 #include "master_table.h"
+#include "heap_manager.h"
 
 enum State
 {
@@ -93,6 +94,10 @@ int bubble_compact(heap_t* heap)
         new_state.head->size = free_behind - sizeof(heap_chunk_t);
         new_state.head->id = -1;
         new_state.head->flags = 0;
+    }
+    else
+    {
+        release_memory(new_state.head, free_behind);
     }
     
 

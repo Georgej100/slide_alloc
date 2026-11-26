@@ -1,6 +1,24 @@
 #pragma once
 #include <stdint.h>
 
+typedef struct 
+{
+    uint16_t flags;
+    int8_t reference_count;
+} controls_t;
+
+typedef struct table_entry_t table_entry_t;
+struct table_entry_t 
+{
+    //union 
+    //{
+        void* raw;
+        table_entry_t* next;
+    //};
+
+    _Atomic controls_t controls;
+};
+
 typedef short table_id_t;
 
 typedef struct 
@@ -9,6 +27,13 @@ typedef struct
     _Atomic table_entry_t* head;
     uint32_t amount_entries;
 } master_table_t;
+
+typedef struct
+{
+    size_t size;
+    table_id_t id; 
+    _Atomic uint8_t flags;
+} heap_chunk_t;
 
 typedef struct
 {
@@ -33,3 +58,9 @@ int sfree(heap_t* heap, table_id_t id);
 void* dereference(heap_t* heap, table_id_t id);
 
 int exit_dereference(heap_t* heap, table_id_t id);
+
+int bubble_compact(heap_t* heap);
+
+void print_heap(heap_t* heap);
+
+void print_master_table(master_table_t* master);

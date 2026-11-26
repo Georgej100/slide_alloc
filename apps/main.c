@@ -18,7 +18,7 @@ void* worker(void* arg)
             printf("A\n");
         }
         //printf("%d\n", ids[i]);
-        //sfree(&heap, ids[i]);
+        sfree(&heap, ids[i]);
     }
     printf("Done\n");
 
@@ -31,7 +31,7 @@ void* worker(void* arg)
 
 int main(void)
 {
-    if(heap_init(&heap, 1000 * 4096, &master_table, 90000) != HEAP_INIT_SUCCESS)
+    if(heap_init(&heap, 1000 * 4096, &master_table, 90000) != 0)
     {
         perror("heap init failed");
         return -1;
@@ -51,14 +51,21 @@ int main(void)
 
     print_heap(&heap);
     //print_master_table(&master_table);
+    
+    
+    
     printf("__________________________\n");
 
     table_id_t id = salloc(&heap, 13);
     id = id;
 
-    //bubble_compact(&heap);
+    bubble_compact(&heap);
+
     
-    //print_heap(&heap);
+    
+    print_heap(&heap);
+
+    while(1) {}
 
     return 0;    
 }
