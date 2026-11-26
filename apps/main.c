@@ -4,7 +4,6 @@
 #include "libslide.h"
 
 heap_t heap;
-master_table_t master_table;
 
 void* worker(void* arg)
 {
@@ -18,7 +17,7 @@ void* worker(void* arg)
             printf("A\n");
         }
         //printf("%d\n", ids[i]);
-        sfree(&heap, ids[i]);
+        sfree(ids[i]);
     }
     printf("Done\n");
 
@@ -31,7 +30,7 @@ void* worker(void* arg)
 
 int main(void)
 {
-    if(heap_init(&heap, 1000 * 4096, &master_table, 90000) != 0)
+    if(heap_init(&heap, 1000 * 4096, 90000) != 0)
     {
         perror("heap init failed");
         return -1;

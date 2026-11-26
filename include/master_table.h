@@ -42,10 +42,10 @@ typedef struct
 } master_table_t;
 
 extern table_entry_t* global_table;
+extern master_table_t global_table_state;
 
+int master_table_init(void* entries, unsigned int num);
 
-int master_table_init(master_table_t* master_table, void* entries, unsigned int num);
+int get_next_id(table_id_t* id);
 
-int get_next_id(master_table_t* master_table, table_id_t* id);
-
-int return_id(master_table_t* master_table, table_id_t id);
+int return_id(table_id_t id);

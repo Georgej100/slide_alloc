@@ -9,7 +9,7 @@
 #include "heap_manager.h"
 
 
-int heap_init(heap_t* heap, size_t initial_size, master_table_t* master_table, size_t num_entries)
+int heap_init(heap_t* heap, size_t initial_size, size_t num_entries)
 {
     ASSERT_RET(initial_size > sizeof(heap_chunk_t) + 1, HEAP_INIT_LOW_MEMORY);
     ASSERT_RET(heap != NULL, HEAP_INIT_INVALID_HEAP);
@@ -26,11 +26,9 @@ int heap_init(heap_t* heap, size_t initial_size, master_table_t* master_table, s
         return -1;
     }
 
-    heap->master_table = master_table;
+    heap->master_table = &global_table_state;
     heap->memory = heap_memory;
-    heap->master_table->amount_entries = num_entries;
-    heap->master_table->entries = table;
-    master_table_init(master_table, table, num_entries);
+    master_table_init(table, num_entries);
 
     heap_chunk_t* first = (heap_chunk_t*)heap_memory;
     first->size = (initial_size) - sizeof(heap_chunk_t);
@@ -53,7 +51,7 @@ table_id_t salloc(heap_t* heap, size_t size)
     ASSERT_RET(size > 0, HEAP_ALLOC_TOO_SMALL);
 
     table_id_t id;
-    get_next_id(heap->master_table, &id);
+    get_next_id(&id);
 
     if (id < 0)
         return HEAP_ALLOC_NO_IDS;
@@ -99,7 +97,7 @@ void setup_chunk(heap_chunk_t* chunk, size_t size, table_id_t id, uint8_t flags)
     
 }
 
-int sfree(heap_t* heap, table_id_t id)
+int sfree(table_id_t id)
 {
     controls_t old_master = atomic_load(&global_table[id].controls);
     controls_t new_master = old_master;
@@ -125,7 +123,7 @@ int sfree(heap_t* heap, table_id_t id)
     entry->flags = 0;
     entry->id = -1;
 
-    ASSERT_RET(return_id(heap->master_table, id) != MASTER_RETURN_UNUSED, -2);
+    ASSERT_RET(return_id(id) != MASTER_RETURN_UNUSED, -2);
 
     return 0;
 }

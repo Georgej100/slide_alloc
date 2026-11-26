@@ -49,11 +49,11 @@ typedef struct
     _Atomic heap_state_t state;
 } heap_t;
 
-int heap_init(heap_t* heap, size_t initial_size, master_table_t* master_table, size_t num_entries);
+int heap_init(heap_t* heap, size_t initial_size, size_t num_entries);
 
 table_id_t salloc(heap_t* heap, size_t size);
 
-int sfree(heap_t* heap, table_id_t id);
+int sfree(table_id_t id);
 
 void* dereference(table_id_t id);
 

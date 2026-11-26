@@ -46,11 +46,11 @@ typedef struct
  *  Returns 0 on success or error code beginning in HEAP_INIT
  *
  * */
-int heap_init(heap_t* heap, size_t initial_size, master_table_t* master_table, size_t num_entries);
+int heap_init(heap_t* heap, size_t initial_size, size_t num_entries);
 
 table_id_t salloc(heap_t* heap, size_t size);
 
-int sfree(heap_t* heap, table_id_t id);
+int sfree(table_id_t id);
 
 void setup_chunk(heap_chunk_t* chunk, size_t size, table_id_t id, uint8_t flags);
 
