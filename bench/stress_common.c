@@ -40,6 +40,8 @@ https://github.com/node-dot-cpp/alloc-test/blob/master/src/allocator_tester.h#L1
 
 #include "../bench/stress_common.h"
 #include <stdint.h>
+#include <math.h>
+#include <stdlib.h>
 #include <stddef.h>
 
 double Pareto_80_20_6[7] = {
@@ -53,16 +55,14 @@ double Pareto_80_20_6[7] = {
 
 void Pareto_80_20_6_Init( Pareto_80_20_6_Data* arg_data, uint32_t itemCount )
 {
-	Pareto_80_20_6_Data data = *arg_data;
-	
-	data.probabilityRanges[0] = (uint32_t)(UINT32_MAX * Pareto_80_20_6[0]);
-	data.probabilityRanges[5] = (uint32_t)(UINT32_MAX * (1. - Pareto_80_20_6[6]));
-	for ( size_t i=1; i<5; ++i )
-		data.probabilityRanges[i] = data.probabilityRanges[i-1] + (uint32_t)(UINT32_MAX * Pareto_80_20_6[i]);
-	data.offsets[0] = 0;
-	data.offsets[7] = itemCount;
-	for ( size_t i=0; i<6; ++i )
-		data.offsets[i+1] = data.offsets[i] + (uint32_t)(itemCount * Pareto_80_20_6[6-i]);
+    arg_data->probabilityRanges[0] = (uint32_t)(UINT32_MAX * Pareto_80_20_6[0]);
+    arg_data->probabilityRanges[5] = (uint32_t)(UINT32_MAX * (1. - Pareto_80_20_6[6]));
+    for ( size_t i=1; i<5; ++i )
+        arg_data->probabilityRanges[i] = arg_data->probabilityRanges[i-1] + (uint32_t)(UINT32_MAX * Pareto_80_20_6[i]);
+    arg_data->offsets[0] = 0;
+    arg_data->offsets[7] = itemCount;
+    for ( size_t i=0; i<6; ++i )
+        arg_data->offsets[i+1] = arg_data->offsets[i] + (uint32_t)(itemCount * Pareto_80_20_6[6-i]);
 }
 
 size_t Pareto_80_20_6_Rand( Pareto_80_20_6_Data* arg_data, uint32_t rnum1, uint32_t rnum2 )
@@ -82,7 +82,29 @@ size_t Pareto_80_20_6_Rand( Pareto_80_20_6_Data* arg_data, uint32_t rnum1, uint3
 		idx = 4;
 	else if ( rnum1 < data.probabilityRanges[5] )
 		idx = 5;
+	
 	uint32_t rangeSize = data.offsets[ idx + 1 ] - data.offsets[ idx ];
-	uint32_t offsetInRange = rnum2 % rangeSize;
+	uint32_t offsetInRange = (rangeSize > 0) ? (rnum2 % rangeSize) : 0;
 	return data.offsets[ idx ] + offsetInRange;
+}
+
+size_t rand_inv_size(size_t max_size) {
+    if (max_size <= 1) return 1;
+
+    // 1. Pick a power-of-2 bucket [2^k, 2^(k+1)] with equal probability
+    // (Since integral of 1/x from 2^k to 2^(k+1) is always ln(2))
+    int num_buckets = (int)log2((double)max_size);
+    if (num_buckets < 1) num_buckets = 1;
+
+    int bucket = rand() % num_buckets;
+    double a = (double)(1ULL << bucket);
+    double b = a * 2.0;
+    if (b > (double)max_size) b = (double)max_size;
+
+    // 2. Sample along the linear PDF segment from 1/a to 1/b
+    double u = (double)rand() / ((double)RAND_MAX + 1.0);
+    double r = a / b;
+    double t = (sqrt(1.0 + u * (r * r - 1.0)) - 1.0) / (r - 1.0);
+
+    return (size_t)(a + t * (b - a));
 }

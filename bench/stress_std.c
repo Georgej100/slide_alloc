@@ -4,11 +4,13 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <stddef.h>
+#include <stdatomic.h>
+#include <sys/resource.h>
 #include <malloc.h>
 #include "../bench/test_params.h"
 #include "../bench/stress_common.h"
 
-Pareto_80_20_6_Data pareto_data;
+_Atomic size_t total_needed = 0;
 
 static uint64_t rng_state = RNG_SEED;
 static inline uint64_t next_u64(void) {
@@ -31,8 +33,11 @@ void delay(int number_of_seconds)
 void* stress_func(void* arg)
 {
     arg = arg;
+    Pareto_80_20_6_Data pareto_data;
+    Pareto_80_20_6_Init(&pareto_data, (NUM_SLOTS / NUM_THREADS));
 
     void* slots[(NUM_SLOTS / NUM_THREADS)];
+    size_t sizes[(NUM_SLOTS / NUM_THREADS)];
     for (size_t i = 0; i < (NUM_SLOTS / NUM_THREADS); i++) 
     {
         slots[i] = NULL;
@@ -40,22 +45,33 @@ void* stress_func(void* arg)
 
     while (1)
     {
-        uint64_t r64 = next_u64();
-        size_t slot = Pareto_80_20_6_Rand(&pareto_data, (uint32_t)(r64 & 0xFFFFFFFF), (uint32_t)(r64 >> 32));
+        //uint64_t r64 = next_u64();
+        //size_t slot = Pareto_80_20_6_Rand(&pareto_data, (uint32_t)(r64 & 0xFFFFFFFF), (uint32_t)(r64 >> 32));
+        size_t slot = rand() % (NUM_SLOTS / NUM_THREADS);
 
         if(slots[slot] == NULL)
         {
-            void* token = malloc((rand() % (MAX_ALLOC_SIZE - MIN_ALLOC_SIZE + 1)) + MIN_ALLOC_SIZE);
+            size_t size = rand_inv_size(MAX_ALLOC_SIZE) + MIN_ALLOC_SIZE;
+            void* token = malloc(size);
             if(token == NULL)
             {
                 perror("ALLOCATOR CRASH!!\n");
             }
             slots[slot] = token;
+            sizes[slot] = size;
+            atomic_fetch_add(&total_needed, size);
+            *(size_t*)token = size;
         }
         else
         {
-            slots[slot] = NULL;
+            if(*(size_t*)slots[slot] != sizes[slot])
+            {
+                perror("HEAP CORRUPTION!!\n");
+            }
+            
             free(slots[slot]);
+            slots[slot] = NULL;
+            atomic_fetch_sub(&total_needed, sizes[slot]);
         }
         
     }
@@ -64,11 +80,11 @@ void* stress_func(void* arg)
     return NULL;
 }
 
-int main(void)
+int main(int argc, char const *argv[])
 {
     srand(RNG_SEED);
-
-    Pareto_80_20_6_Init(&pareto_data, NUM_SLOTS);
+    (void)argc;
+    FILE* file = fopen(argv[1], "a");
 
     pthread_t thread[NUM_THREADS];
 
@@ -77,10 +93,26 @@ int main(void)
         pthread_create(&thread[i], NULL, stress_func, NULL);
     }
 
-    while (1)
+    while(1)
     {
-        delay(3);
+        delay(1);
+        printf("%ld", atomic_load(&total_needed) / 1024);
+
+        struct rusage usage;
+        getrusage(RUSAGE_SELF, &usage);
+        printf(", %ld ", usage.ru_maxrss);
+
         
+
+        struct mallinfo2 mi = mallinfo2();
+        // mi.arena    = total non-mmapped bytes allocated from OS
+        // mi.uordblks = total allocated space (in use)
+        // mi.fordblks = total free space (fragmented holes)
+
+        double heap_frag_pct = ((double)mi.fordblks / mi.arena) * 100.0;
+
+        fprintf(file, "%ld, %ld, %lf\n", atomic_load(&total_needed) / 1024, usage.ru_maxrss, heap_frag_pct);
+        fflush(file); // Force write to disk immediately
     }
     
 

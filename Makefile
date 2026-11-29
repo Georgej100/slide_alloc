@@ -1,6 +1,6 @@
 CC:=gcc
 IDIR:=-I./include/ -I./src/
-CFLAGS:=-Wall -Wextra -Werror -lpthread $(IDIR)
+CFLAGS:=-Wall -Wextra -Werror -lm -lpthread $(IDIR)
 
 SRCS:= $(wildcard src/*.c)
 DEPS:= $(wildcard src/*.h)
@@ -47,7 +47,8 @@ $(LIBSLIDE): $(OBJS)
 	ar rcs $(LIBSLIDE) $(OBJS)
 
 app:
-	$(CC) $(CFLAGS) bench/stress_std.c bench/stress_common.c $(LIBSLIDE) -o bin/a.out
+	$(CC) $(CFLAGS) bench/stress_std.c bench/stress_common.c $(LIBSLIDE) -o bin/std_bench
+	$(CC) $(CFLAGS) bench/stress_custom.c bench/stress_common.c $(LIBSLIDE) -o bin/custom_bench
 
 clean:
 	rm -rf $(TMP_DIR)
