@@ -47,7 +47,7 @@ $(LIBSLIDE): $(OBJS)
 	ar rcs $(LIBSLIDE) $(OBJS)
 
 app:
-	$(CC) $(CFLAGS) apps/main.c $(LIBSLIDE) -o bin/a.out
+	$(CC) $(CFLAGS) bench/stress_std.c bench/stress_common.c $(LIBSLIDE) -o bin/a.out
 
 clean:
 	rm -rf $(TMP_DIR)

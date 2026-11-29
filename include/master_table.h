@@ -26,7 +26,7 @@ struct table_entry_t
     //union 
     //{
         void* raw;
-        table_entry_t* next;
+        _Atomic table_entry_t* next;
     //};
 
     _Atomic controls_t controls;

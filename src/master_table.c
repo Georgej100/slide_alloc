@@ -28,7 +28,7 @@ int master_table_init(void* entries, unsigned int num)
         }
         
         memset(&global_table[id].controls, 0, sizeof(controls_t));      
-        global_table[id].next = &global_table[id + 1];
+        atomic_store(&global_table[id].next, (_Atomic table_entry_t*)&global_table[id + 1]);
 
     }
     

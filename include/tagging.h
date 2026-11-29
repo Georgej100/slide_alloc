@@ -1,6 +1,6 @@
 #pragma once
 #include <stdint.h>
-
+/*
 // Mask to isolate the valid 48-bit address space (Bits 0 to 47)
 #define ADDRESS_MASK 0x0000FFFFFFFFFFFFULL
 
@@ -12,3 +12,11 @@
 
 // Safe dereferencing relies on cleaning the pointer first
 #define UNTAG_PTR(tagged_ptr)    ((void*)((uintptr_t)(tagged_ptr) & ADDRESS_MASK))
+*/
+
+#define PTR_MASK  0x0000FFFFFFFFFFFFULL
+#define TAG_SHIFT 48
+
+#define UNTAG_PTR(ptr) ((void*)((uintptr_t)(ptr) & PTR_MASK))
+#define EXTRACT_FLAGS(ptr) ((uintptr_t)(ptr) >> TAG_SHIFT)
+#define PACK_FLAGS(ptr, flags) ((void*)(((uintptr_t)(ptr) & PTR_MASK) | ((uintptr_t)(flags) << TAG_SHIFT)))

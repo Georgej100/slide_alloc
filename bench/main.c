@@ -4,6 +4,7 @@
 #include "libslide.h"
 
 
+
 void* worker(void* arg)
 {
     table_id_t ids[100];
@@ -35,6 +36,9 @@ int main(void)
         return -1;
     }
 
+    table_id_t idid = salloc(13);
+    idid = idid;
+
     pthread_t thread[100];
 
     for (int i = 0; i < 100; i++)
@@ -56,6 +60,7 @@ int main(void)
 
     table_id_t id = salloc(13);
     id = id;
+    dereference(id);
 
     bubble_compact();
 

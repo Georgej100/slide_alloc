@@ -57,7 +57,6 @@ int bubble_compact()
             break;
         
         case OBSERVED:
-            free_behind = 0;
             if(free_behind != 0)
             {
                 heap_chunk_t* behind = (void*)current_chunk - free_behind;
@@ -65,6 +64,7 @@ int bubble_compact()
                 behind->id = -1;
                 behind->flags = 0;
             }
+            free_behind = 0;
             break;
         
         case UNOBSERVED:
