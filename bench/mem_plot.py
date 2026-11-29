@@ -63,7 +63,7 @@ def plot_allocators(filenames):
     axes[2].legend()
 
     plt.tight_layout()
-    plt.show()
+    plt.savefig("plot.png")
 
 
 if __name__ == "__main__":
