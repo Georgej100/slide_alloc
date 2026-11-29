@@ -4,10 +4,13 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <stddef.h>
-#include <malloc.h>
+#include <stdatomic.h>
+#include <sys/resource.h>
 #include "../bench/test_params.h"
 #include "../bench/stress_common.h"
+#include "libslide.h"
 
+_Atomic size_t total_needed = 0;
 
 static uint64_t rng_state = RNG_SEED;
 static inline uint64_t next_u64(void) {
@@ -33,10 +36,11 @@ void* stress_func(void* arg)
     Pareto_80_20_6_Data pareto_data;
     Pareto_80_20_6_Init(&pareto_data, (NUM_SLOTS / NUM_THREADS));
 
-    void* slots[(NUM_SLOTS / NUM_THREADS)];
+    table_id_t slots[(NUM_SLOTS / NUM_THREADS)];
+    size_t sizes[(NUM_SLOTS / NUM_THREADS)];
     for (size_t i = 0; i < (NUM_SLOTS / NUM_THREADS); i++) 
     {
-        slots[i] = NULL;
+        slots[i] = -1;
     }
 
     while (1)
@@ -44,19 +48,30 @@ void* stress_func(void* arg)
         uint64_t r64 = next_u64();
         size_t slot = Pareto_80_20_6_Rand(&pareto_data, (uint32_t)(r64 & 0xFFFFFFFF), (uint32_t)(r64 >> 32));
 
-        if(slots[slot] == NULL)
+        if(slots[slot] == -1)
         {
-            void* token = malloc((rand() % (MAX_ALLOC_SIZE - MIN_ALLOC_SIZE + 1)) + MIN_ALLOC_SIZE);
-            if(token == NULL)
+            size_t size = rand_inv_size(MAX_ALLOC_SIZE) + MIN_ALLOC_SIZE;
+            table_id_t token = salloc(size);
+            if(token < 0)
             {
                 perror("ALLOCATOR CRASH!!\n");
             }
             slots[slot] = token;
+            sizes[slot] = size;
+            atomic_fetch_add(&total_needed, size);
+            *(size_t*)dereference(token) = size;
+            exit_dereference(token);
         }
         else
         {
-            slots[slot] = NULL;
-            free(slots[slot]);
+            if(*(size_t*)dereference(slots[slot]) != sizes[slot])
+            {
+                perror("HEAP CORRUPTION!!\n");
+            }
+            
+            sfree(slots[slot]);
+            slots[slot] = -1;
+            atomic_fetch_sub(&total_needed, sizes[slot]);
         }
         
     }
@@ -65,9 +80,11 @@ void* stress_func(void* arg)
     return NULL;
 }
 
-int main()
+int main(int argc, char const *argv[])
 {
     srand(RNG_SEED);
+    (void)argc;
+    FILE* file = fopen(argv[1], "a");
 
     pthread_t thread[NUM_THREADS];
 
@@ -76,10 +93,20 @@ int main()
         pthread_create(&thread[i], NULL, stress_func, NULL);
     }
 
-    while (1)
+    while(1)
     {
-        delay(3);
-        malloc_stats();
+        delay(1);
+        printf("%ld", atomic_load(&total_needed) / 1024);
+
+        struct rusage usage;
+        getrusage(RUSAGE_SELF, &usage);
+        printf(", %ld ", usage.ru_maxrss);
+
+    
+        double heap_frag_pct = 0;
+
+        fprintf(file, "%ld, %ld, %lf\n", atomic_load(&total_needed) / 1024, usage.ru_maxrss, heap_frag_pct);
+        fflush(file); // Force write to disk immediately
     }
     
 
@@ -92,4 +119,3 @@ int main()
 
     return 0;
 }
-

@@ -45,9 +45,8 @@ void* stress_func(void* arg)
 
     while (1)
     {
-        //uint64_t r64 = next_u64();
-        //size_t slot = Pareto_80_20_6_Rand(&pareto_data, (uint32_t)(r64 & 0xFFFFFFFF), (uint32_t)(r64 >> 32));
-        size_t slot = rand() % (NUM_SLOTS / NUM_THREADS);
+        uint64_t r64 = next_u64();
+        size_t slot = Pareto_80_20_6_Rand(&pareto_data, (uint32_t)(r64 & 0xFFFFFFFF), (uint32_t)(r64 >> 32));
 
         if(slots[slot] == NULL)
         {
