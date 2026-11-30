@@ -121,7 +121,7 @@ int main(int argc, char const *argv[])
     for(int x = 0; x < TEST_DURATION; x++)
     {
         sleep(1);
-        fprintf(file, "%ld, %ld\n", total_needed, get_current_rss());
+        fprintf(file, "%ld, %ld\n", total_needed / 1024, get_current_rss());
         fflush(file);
     }
 
