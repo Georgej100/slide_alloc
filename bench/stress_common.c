@@ -42,6 +42,8 @@ https://github.com/node-dot-cpp/alloc-test/blob/master/src/allocator_tester.h#L1
 #include <stdint.h>
 #include <math.h>
 #include <stdlib.h>
+#include <stdio.h>
+#include <unistd.h>
 #include <stddef.h>
 
 double Pareto_80_20_6[7] = {
@@ -107,4 +109,27 @@ size_t rand_inv_size(size_t max_size) {
     double t = (sqrt(1.0 + u * (r * r - 1.0)) - 1.0) / (r - 1.0);
 
     return (size_t)(a + t * (b - a));
+}
+
+size_t get_current_rss()
+{
+	FILE *f = fopen("/proc/self/statm", "r");
+	size_t rss_kib = 0;
+
+	if (f) 
+	{
+    	long pages_resident;
+    	long pages_total;
+
+    	if (fscanf(f, "%ld %ld", &pages_total, &pages_resident) == 2) 
+		{
+        	rss_kib =
+            (size_t)pages_resident *
+            (size_t)sysconf(_SC_PAGESIZE) / 1024;
+    	}
+
+    	fclose(f);
+		return rss_kib;
+	}
+	return 0;
 }

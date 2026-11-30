@@ -47,8 +47,11 @@ $(LIBSLIDE): $(OBJS)
 	ar rcs $(LIBSLIDE) $(OBJS)
 
 app:
-	$(CC) $(CFLAGS) bench/stress_std.c bench/stress_common.c $(LIBSLIDE) -o bin/std_bench
-	$(CC) $(CFLAGS) bench/stress_custom.c bench/stress_common.c $(LIBSLIDE) -o bin/custom_bench
+	$(CC) $(CFLAGS) bench/stress_std.c bench/stress_common.c -o bin/glibc_bench
+	$(CC) $(CFLAGS) -fno-builtin-malloc -fno-builtin-calloc -fno-builtin-realloc -fno-builtin-free -ljemalloc  bench/stress_std.c bench/stress_common.c -o bin/jemalloc_bench
+	$(CC) $(CFLAGS) -fno-builtin-malloc -fno-builtin-calloc -fno-builtin-realloc -fno-builtin-free -ltcmalloc  bench/stress_std.c bench/stress_common.c -o bin/tcmalloc_bench
+	$(CC) $(CFLAGS) -fno-builtin-malloc -fno-builtin-calloc -fno-builtin-realloc -fno-builtin-free -lmimalloc  bench/stress_std.c bench/stress_common.c -o bin/mimalloc_bench
+	
 
 clean:
 	rm -rf $(TMP_DIR)

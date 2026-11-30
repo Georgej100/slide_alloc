@@ -7,10 +7,14 @@
 #include <stdatomic.h>
 #include <sys/resource.h>
 #include <malloc.h>
+#include <string.h>
+#include <unistd.h>
 #include "../bench/test_params.h"
 #include "../bench/stress_common.h"
 
+
 _Atomic size_t total_needed = 0;
+_Atomic int align = 0;
 
 static uint64_t rng_state = RNG_SEED;
 static inline uint64_t next_u64(void) {
@@ -18,16 +22,6 @@ static inline uint64_t next_u64(void) {
     z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
     z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
     return z ^ (z >> 31);
-}
-
-void delay(int number_of_seconds)
-{
-    // Storing start time
-    clock_t start_time = clock();
-
-    // Looping till required time is not achieved
-    while (clock() - start_time < number_of_seconds * CLOCKS_PER_SEC)
-        ;
 }
 
 void* stress_func(void* arg)
@@ -40,8 +34,28 @@ void* stress_func(void* arg)
     size_t sizes[(NUM_SLOTS / NUM_THREADS)];
     for (size_t i = 0; i < (NUM_SLOTS / NUM_THREADS); i++) 
     {
-        slots[i] = NULL;
+        if (i % 3 == 0)
+        {
+            size_t size = rand_inv_size(MAX_ALLOC_SIZE) + MIN_ALLOC_SIZE;
+            void* token = malloc(size);
+            if(token == NULL)
+            {
+                perror("ALLOCATOR CRASH!!\n");
+            }
+            slots[i] = token;
+            sizes[i] = size;
+            atomic_fetch_add(&total_needed, size);
+            *(size_t*)token = size;
+        }
+        else
+        {
+            slots[i] = NULL;
+        }
+        
+        
+        
     }
+    atomic_fetch_add(&align, 1);
 
     while (1)
     {
@@ -79,11 +93,17 @@ void* stress_func(void* arg)
     return NULL;
 }
 
+
 int main(int argc, char const *argv[])
 {
     srand(RNG_SEED);
     (void)argc;
     FILE* file = fopen(argv[1], "a");
+    if (file == NULL) 
+    {
+        perror("Failed to open output file");
+        return 1;
+    }    
 
     pthread_t thread[NUM_THREADS];
 
@@ -92,35 +112,18 @@ int main(int argc, char const *argv[])
         pthread_create(&thread[i], NULL, stress_func, NULL);
     }
 
-    while(1)
+    while (align != NUM_THREADS)
     {
-        delay(1);
-        printf("%ld", atomic_load(&total_needed) / 1024);
-
-        struct rusage usage;
-        getrusage(RUSAGE_SELF, &usage);
-        printf(", %ld ", usage.ru_maxrss);
-
-        
-
-        struct mallinfo2 mi = mallinfo2();
-        // mi.arena    = total non-mmapped bytes allocated from OS
-        // mi.uordblks = total allocated space (in use)
-        // mi.fordblks = total free space (fragmented holes)
-
-        double heap_frag_pct = ((double)mi.fordblks / mi.arena) * 100.0;
-
-        fprintf(file, "%ld, %ld, %lf\n", atomic_load(&total_needed) / 1024, usage.ru_maxrss, heap_frag_pct);
-        fflush(file); // Force write to disk immediately
+        continue;
     }
     
 
-    for (int i = 0; i < NUM_THREADS; i++)
+    for(int x = 0; x < TEST_DURATION; x++)
     {
-        pthread_join(thread[i], NULL);
+        sleep(1);
+        fprintf(file, "%ld, %ld\n", total_needed, get_current_rss());
+        fflush(file);
     }
 
-
-
-    return 0;
+    exit(EXIT_SUCCESS);
 }
