@@ -102,7 +102,7 @@ void* stress_func(void* arg)
 
 int main(int argc, char const *argv[])
 {
-    heap_init(0xFFFFFFFFFFFFFFFF, (NUM_SLOTS + 100));
+    heap_init(100000 * 4096, (NUM_SLOTS + 100));
     
     srand(RNG_SEED);
     (void)argc;

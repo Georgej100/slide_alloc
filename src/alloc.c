@@ -78,6 +78,8 @@ table_id_t salloc(size_t size)
         next
     ));
 
+    //printf("%ld\n", next.size);
+
     heap_chunk_t* chunk = current.head;
 
     setup_chunk((void*)chunk, size, id, CHUNK_USE_MASK);
