@@ -1,0 +1,3 @@
+[submodule "lstack"]
+	path = lstack
+	url = https://github.com/skeeto/lstack
