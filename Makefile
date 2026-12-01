@@ -2,7 +2,7 @@ CC:=gcc
 IDIR:=-I./include/ -I./src/
 CFLAGS:=-Wall -Wextra -Werror -lm -lpthread $(IDIR)
 
-SRCS:= $(wildcard src/*.c)
+SRCS:= $(wildcard src/*.c) 
 DEPS:= $(wildcard src/*.h)
 
 LIBSLIDE:= bin/libslide.a
@@ -15,11 +15,11 @@ BUILD ?= debug
 ifeq ($(BUILD),release)
     CFLAGS += $(RELEASE_FLAGS)
 	OBJS:= $(SRCS:src/%.c=build/obj/release/%.o)
-	TMP_DIR:= ./build/obj/release bin
+	TMP_DIR:= ./build/obj/release
 else
     CFLAGS += $(DEBUG_FLAGS)
 	OBJS:= $(SRCS:src/%.c=build/obj/debug/%.o)
-	TMP_DIR:= ./build/obj/debug bin
+	TMP_DIR:= ./build/obj/debug
 endif
 
 SYSTEM ?= std
@@ -44,15 +44,18 @@ build/obj/release/%.o: src/%.c $(DEPS)
 
 $(LIBSLIDE): $(OBJS)
 	@mkdir -p $(dir @a)
-	ar rcs $(LIBSLIDE) $(OBJS)
+	ar rcs $(LIBSLIDE) $(OBJS) $(TMP_DIR)/lstack.o
 
 app:
 	$(CC) $(CFLAGS) bench/stress_std.c bench/stress_common.c -o bin/glibc_bench
 	$(CC) $(CFLAGS) -fno-builtin-malloc -fno-builtin-calloc -fno-builtin-realloc -fno-builtin-free -ljemalloc  bench/stress_std.c bench/stress_common.c -o bin/jemalloc_bench
 	$(CC) $(CFLAGS) -fno-builtin-malloc -fno-builtin-calloc -fno-builtin-realloc -fno-builtin-free -ltcmalloc  bench/stress_std.c bench/stress_common.c -o bin/tcmalloc_bench
 	$(CC) $(CFLAGS) -fno-builtin-malloc -fno-builtin-calloc -fno-builtin-realloc -fno-builtin-free -lmimalloc  bench/stress_std.c bench/stress_common.c -o bin/mimalloc_bench
+	$(CC) $(CFLAGS) bench/stress_custom.c bench/stress_common.c $(LIBSLIDE) -o bin/salloc_bench
+	$(CC) $(CFLAGS) bench/main.c $(LIBSLIDE) -o bin/main
 	
 
 clean:
-	rm -rf $(TMP_DIR)
-	mkdir $(TMP_DIR)
+	rm -rf $(TMP_DIR) bin
+	mkdir $(TMP_DIR) bin
+	$(CC) $(CFLAGS) -c lstack/lstack.c -o $(TMP_DIR)/lstack.o

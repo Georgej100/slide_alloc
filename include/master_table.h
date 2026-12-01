@@ -20,24 +20,18 @@ typedef struct
     int8_t reference_count;
 } controls_t;
 
-typedef struct table_entry_t table_entry_t;
-struct table_entry_t 
+
+typedef struct  
 {
-    //union 
-    //{
-        void* raw;
-        _Atomic table_entry_t* next;
-    //};
-
+    void* raw;
     _Atomic controls_t controls;
-};
+} table_entry_t;
 
-typedef short table_id_t;
+typedef int32_t table_id_t;
 
 typedef struct 
 {
     table_entry_t* entries;
-    _Atomic table_entry_t* head;
     uint32_t amount_entries;
 } master_table_t;
 
@@ -46,6 +40,6 @@ extern master_table_t global_table_state;
 
 int master_table_init(void* entries, unsigned int num);
 
-int get_next_id(table_id_t* id);
+table_id_t get_next_id();
 
 int return_id(table_id_t id);

@@ -49,8 +49,7 @@ table_id_t salloc(size_t size)
 {
     ASSERT_RET(size > 0, HEAP_ALLOC_TOO_SMALL);
 
-    table_id_t id;
-    get_next_id(&id);
+    table_id_t id = get_next_id();
 
     if (id < 0)
         return HEAP_ALLOC_NO_IDS;
@@ -84,6 +83,13 @@ table_id_t salloc(size_t size)
     setup_chunk((void*)chunk, size, id, CHUNK_USE_MASK);
 
     global_table[id].raw = (void*)chunk + sizeof(heap_chunk_t);
+    
+    controls_t tmp = {
+        .flags = ENTRY_USE_MASK,
+        .reference_count = 0,
+    };
+
+    atomic_store(&global_table[id].controls, tmp);
 
     return id;
 }

@@ -14,9 +14,9 @@ void* worker(void* arg)
         ids[i] = salloc((rand() % (200 - 1 + 1) + 1));
         if(ids[i] < 0)
         {
-            printf("A\n");
+            printf("Invalid id %d\n", ids[i]);
         }
-        //printf("%d\n", ids[i]);
+        printf("%d\n", ids[i]);
         sfree(ids[i]);
     }
     printf("Done\n");
@@ -51,7 +51,7 @@ int main(void)
         pthread_join(thread[i], NULL);
     }
 
-    print_heap();
+    //print_heap();
     //print_master_table(&master_table);
     
     
