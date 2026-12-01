@@ -70,7 +70,7 @@ table_id_t salloc(size_t size)
 
         next.head = (void*)current.head + required;
 
-        next.size = (next.size - required) + INC_BUFFER;
+        next.size = (next.size - required);
 
     } while (!atomic_compare_exchange_weak(
         &global_heap.state,

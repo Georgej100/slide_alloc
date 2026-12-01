@@ -32,13 +32,13 @@ typedef int32_t table_id_t;
 typedef struct 
 {
     table_entry_t* entries;
-    uint32_t amount_entries;
+    size_t amount_entries;
 } master_table_t;
 
 extern table_entry_t* global_table;
 extern master_table_t global_table_state;
 
-int master_table_init(void* entries, unsigned int num);
+int master_table_init(void* entries, size_t num);
 
 table_id_t get_next_id();
 

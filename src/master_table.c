@@ -14,15 +14,15 @@ master_table_t global_table_state;
 
 lstack_t freelist;
 
-int master_table_init(void* entries, unsigned int num)
+int master_table_init(void* entries, size_t num)
 {
     global_table = entries;
     global_table_state.amount_entries = num;
     global_table_state.entries = entries;
 
-    lstack_init(&freelist, num * sizeof(table_id_t));
+    lstack_init(&freelist, num);
 
-    for (uint64_t id = 0; id < global_table_state.amount_entries; id++) 
+    for (size_t id = 0; id < num; id++) 
     {
         lstack_push(&freelist, (void*)id);
         memset(&global_table[id].controls, 0, sizeof(controls_t));      

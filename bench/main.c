@@ -30,7 +30,7 @@ void* worker(void* arg)
 
 int main(void)
 {
-    if(heap_init(1000 * 4096, 90000) != 0)
+    if(heap_init(1000 * 4096, 9000) != 0)
     {
         perror("heap init failed");
         return -1;
@@ -51,7 +51,7 @@ int main(void)
         pthread_join(thread[i], NULL);
     }
 
-    //print_heap();
+    print_heap();
     //print_master_table(&master_table);
     
     

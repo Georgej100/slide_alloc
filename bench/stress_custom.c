@@ -38,9 +38,9 @@ void* stress_func(void* arg)
         {
             size_t size = rand_inv_size(MAX_ALLOC_SIZE) + MIN_ALLOC_SIZE;
             table_id_t token = salloc(size);
-            printf("%d\n", token);
             if(token < 0)
             {
+                printf("%d, %ld\n", token, size);
                 perror("ALLOCATOR CRASH!!\n");
             }
             slots[i] = token;
@@ -70,6 +70,8 @@ void* stress_func(void* arg)
             table_id_t token = salloc(size);
             if(token < 0)
             {
+                
+                printf("%d, %ld\n", token, size);
                 perror("ALLOCATOR CRASH!!\n");
             }
             slots[slot] = token;
@@ -100,7 +102,7 @@ void* stress_func(void* arg)
 
 int main(int argc, char const *argv[])
 {
-    heap_init(7500 * 4096, (NUM_SLOTS + 100));
+    heap_init(0xFFFFFFFFFFFFFFFF, (NUM_SLOTS + 100));
     
     srand(RNG_SEED);
     (void)argc;

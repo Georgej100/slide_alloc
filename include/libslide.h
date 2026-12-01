@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 
-typedef short table_id_t;
+typedef int32_t table_id_t;
 
 
 int heap_init(size_t initial_size, size_t num_entries);
