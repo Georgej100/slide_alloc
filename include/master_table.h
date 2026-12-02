@@ -24,6 +24,7 @@ typedef struct
 typedef struct  
 {
     void* raw;
+    int8_t reference_count;
     _Atomic controls_t controls;
 } table_entry_t;
 

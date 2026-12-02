@@ -2,6 +2,7 @@
 #include "debug.h"
 #include "alloc.h"
 #include "masks.h"
+#include "tagging.h"
 
 
 
@@ -32,10 +33,10 @@ void print_master_table()
 {
 #ifdef DEBUG
 
-    for(uint32_t id = 0; id < global_table_state.amount_entries; id++)
+    for(uint32_t id = 0; id < 9000; id++)
     {
         controls_t controls = atomic_load(&global_table[id].controls);
-        printf("ID: %d, STATUS: %s, REFs: %d\n", id, IS_FLAG(controls.flags, ENTRY_USE_MASK) == 1 ? "INUSE" : "FREE", controls.reference_count);
+        printf("ID: %d, STATUS: %s, REFs: %d\n", id, IS_TFLAG(controls.reference_count, FLAG_SHIFT) == 1 ? "INUSE" : "FREE", GET_TNORMAL(controls.reference_count, FLAG_SHIFT));
     }
 
 #endif

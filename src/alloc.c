@@ -6,6 +6,7 @@
 #include "assert.h"
 #include "masks.h"
 #include "master_table.h"
+#include "tagging.h"
 #include "heap_manager.h"
 #include "../lstack/lstack.h"
 
@@ -91,9 +92,9 @@ table_id_t salloc(size_t size)
     global_table[id].raw = (void*)chunk + sizeof(heap_chunk_t);
     
     controls_t tmp = {
-        .flags = ENTRY_USE_MASK,
         .reference_count = 0,
     };
+    SET_TFLAG(tmp.reference_count, FLAG_SHIFT);
 
     setup_chunk((void*)chunk, size, id, CHUNK_USE_MASK);
 
@@ -114,9 +115,9 @@ int sfree(table_id_t id)
 {
     controls_t cur = atomic_load(&global_table[id].controls);
     for (;;) {
-        if (!IS_FLAG(cur.flags, ENTRY_USE_MASK)) return 0;
-        if (cur.reference_count > 0) return -1;            // still referenced
-        if (cur.reference_count == -1) {                   // compactor is moving it
+        if (!IS_TFLAG(cur.reference_count, FLAG_SHIFT)) return 0;
+        if (GET_TNORMAL(cur.reference_count, FLAG_SHIFT) > 0) return -1;            // still referenced
+        if (GET_TNORMAL(cur.reference_count, FLAG_SHIFT) == -1) {                   // compactor is moving it
             cur = atomic_load(&global_table[id].controls);
             continue;
         }
@@ -129,7 +130,7 @@ int sfree(table_id_t id)
     chunk->id = -1;
     CLEAR_FLAG(chunk->flags, CHUNK_USE_MASK);
 
-    controls_t freed = { .flags = 0, .reference_count = 0 };
+    controls_t freed = { .reference_count = 0 };
     atomic_store(&global_table[id].controls, freed);
 
     ASSERT_RET(return_id(id) != MASTER_RETURN_UNUSED, -2);
@@ -143,7 +144,7 @@ void* dereference(table_id_t id)
 
     do
     {
-        if(!IS_FLAG(current.flags, ENTRY_USE_MASK))
+        if(!IS_TFLAG(current.reference_count, FLAG_SHIFT))
         {
             return NULL;
         }
@@ -151,7 +152,7 @@ void* dereference(table_id_t id)
         new = current;
         
 
-        while(atomic_load(&global_table[id].controls).reference_count == -1);
+        while(GET_TNORMAL(atomic_load(&global_table[id].controls).reference_count, FLAG_SHIFT) == -1);
         new.reference_count += 1;
     } while (!atomic_compare_exchange_weak(&global_table[id].controls, &current, new));
 
@@ -166,12 +167,13 @@ int exit_dereference(table_id_t id)
 
     do
     {
-        if((current.reference_count < 1) || (!IS_FLAG(current.flags, ENTRY_USE_MASK)))
+        if((GET_TNORMAL(current.reference_count, FLAG_SHIFT) < 1) || (!IS_TFLAG(current.reference_count, FLAG_SHIFT)))
         {
             return -1;
         }
         new = current;
         new.reference_count -= 1;
+        SET_TFLAG(new.reference_count, FLAG_SHIFT);
     } while (!atomic_compare_exchange_weak(&global_table[id].controls, &current, new));
 
     return 0;

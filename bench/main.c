@@ -67,6 +67,7 @@ int main(void)
     
     
     print_heap();
+    //print_master_table();
 
     while(1) {}
 

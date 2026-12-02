@@ -16,7 +16,12 @@
 
 #define PTR_MASK  0x0000FFFFFFFFFFFFULL
 #define TAG_SHIFT 48
-#define FLAG_SHIFT (1 << 7)
+#define FLAG_SHIFT (1 << 6)
+
+#define IS_TFLAG(flags, mask) ((flags & mask) > 0 ? 1 : 0)
+#define SET_TFLAG(flags, mask) (flags |= mask)
+#define CLEAR_TFLAG(flags, mask) (flags &= ~mask)
+#define GET_TNORMAL(flags, mask) (flags & ~mask) 
 
 #define UNTAG_PTR(ptr) ((void*)((uintptr_t)(ptr) & PTR_MASK))
 #define EXTRACT_FLAGS(ptr) ((uintptr_t)(ptr) >> TAG_SHIFT)

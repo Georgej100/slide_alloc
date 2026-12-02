@@ -6,6 +6,7 @@
 #include "masks.h"
 #include "master_table.h"
 #include "heap_manager.h"
+#include "tagging.h"
 
 enum State
 {
@@ -34,11 +35,13 @@ int bubble_compact(void)
             exp = atomic_load(&entry->controls);
             for (;;)
             {
-                if (!IS_FLAG(exp.flags, ENTRY_USE_MASK)) { st = FREE; break; }
-                if (exp.reference_count != 0)            { st = OBSERVED; break; }
+                if (!IS_TFLAG(exp.reference_count, FLAG_SHIFT)) { st = FREE; break; }
+                if (GET_TNORMAL(exp.reference_count, FLAG_SHIFT) != 0)            { st = OBSERVED; break; }
 
                 controls_t lock = exp;                    // rebuilt every try
                 lock.reference_count = -1;
+                SET_TFLAG(lock.reference_count, FLAG_SHIFT);
+                printf("%d\n", lock.reference_count);
                 if (atomic_compare_exchange_weak(&entry->controls, &exp, lock))
                 {
                     if (entry->raw != (void*)cur + sizeof(heap_chunk_t))
@@ -77,7 +80,8 @@ int bubble_compact(void)
                 memmove(spot, cur, span);
                 entry->raw = (void*)spot + sizeof(heap_chunk_t);
             }
-            controls_t unlocked = { .flags = ENTRY_USE_MASK, .reference_count = 0 };
+            controls_t unlocked = { .reference_count = 0 };
+            SET_TFLAG(unlocked.reference_count, FLAG_SHIFT);
             atomic_store(&entry->controls, unlocked);
             break;
         }
