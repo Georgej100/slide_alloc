@@ -16,7 +16,6 @@ void* worker(void* arg)
         {
             printf("Invalid id %d\n", ids[i]);
         }
-        printf("%d\n", ids[i]);
         sfree(ids[i]);
     }
     printf("Done\n");

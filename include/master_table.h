@@ -14,18 +14,10 @@
 
 
 
-typedef struct 
-{
-    //uint8_t flags;
-    int8_t reference_count;
-} controls_t;
-
-
 typedef struct  
 {
     void* raw;
-    int8_t reference_count;
-    _Atomic controls_t controls;
+    _Atomic int8_t reference_count;
 } table_entry_t;
 
 typedef int32_t table_id_t;

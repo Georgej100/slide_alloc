@@ -91,14 +91,10 @@ table_id_t salloc(size_t size)
 
     global_table[id].raw = (void*)chunk + sizeof(heap_chunk_t);
     
-    controls_t tmp = {
-        .reference_count = 0,
-    };
-    SET_TFLAG(tmp.reference_count, FLAG_SHIFT);
+    SET_TFLAG(global_table[id].reference_count, FLAG_SHIFT);
 
     setup_chunk((void*)chunk, size, id, CHUNK_USE_MASK);
 
-    atomic_store(&global_table[id].controls, tmp);
 
     return id;
 }
@@ -113,25 +109,24 @@ void setup_chunk(heap_chunk_t* chunk, size_t size, table_id_t id, uint8_t flags)
 
 int sfree(table_id_t id)
 {
-    controls_t cur = atomic_load(&global_table[id].controls);
+    int8_t entry = atomic_load(&global_table[id].reference_count);
     for (;;) {
-        if (!IS_TFLAG(cur.reference_count, FLAG_SHIFT)) return 0;
-        if (GET_TNORMAL(cur.reference_count, FLAG_SHIFT) > 0) return -1;            // still referenced
-        if (GET_TNORMAL(cur.reference_count, FLAG_SHIFT) == -1) {                   // compactor is moving it
-            cur = atomic_load(&global_table[id].controls);
+        if (!IS_TFLAG(entry, FLAG_SHIFT)) return 0;
+        if (GET_TNORMAL(entry, FLAG_SHIFT) > 0) return -1;            // still referenced
+        if (GET_TNORMAL(entry, FLAG_SHIFT) == -1) {                   // compactor is moving it
+            entry = atomic_load(&global_table[id].reference_count);
             continue;
         }
-        controls_t locked = cur;
-        locked.reference_count = -1;
-        if (atomic_compare_exchange_weak(&global_table[id].controls, &cur, locked)) break;
+        int8_t locked = entry;
+        locked = -1;
+        if (atomic_compare_exchange_weak(&global_table[id].reference_count, &entry, locked)) break;
     }
 
     heap_chunk_t* chunk = (void*)global_table[id].raw - sizeof(heap_chunk_t);
     chunk->id = -1;
     CLEAR_FLAG(chunk->flags, CHUNK_USE_MASK);
 
-    controls_t freed = { .reference_count = 0 };
-    atomic_store(&global_table[id].controls, freed);
+    atomic_store(&global_table[id].reference_count, 0);
 
     ASSERT_RET(return_id(id) != MASTER_RETURN_UNUSED, -2);
     return 0;
@@ -139,12 +134,12 @@ int sfree(table_id_t id)
 
 void* dereference(table_id_t id)
 {
-    controls_t current = atomic_load(&global_table[id].controls);
-    controls_t new = current;
+    int8_t current = atomic_load(&global_table[id].reference_count);
+    int8_t new = current;
 
     do
     {
-        if(!IS_TFLAG(current.reference_count, FLAG_SHIFT))
+        if(!IS_TFLAG(current, FLAG_SHIFT))
         {
             return NULL;
         }
@@ -152,9 +147,9 @@ void* dereference(table_id_t id)
         new = current;
         
 
-        while(GET_TNORMAL(atomic_load(&global_table[id].controls).reference_count, FLAG_SHIFT) == -1);
-        new.reference_count += 1;
-    } while (!atomic_compare_exchange_weak(&global_table[id].controls, &current, new));
+        while(GET_TNORMAL(atomic_load(&global_table[id].reference_count), FLAG_SHIFT) == -1);
+        new += 1;
+    } while (!atomic_compare_exchange_weak(&global_table[id].reference_count, &current, new));
 
     return global_table[id].raw;
     
@@ -162,19 +157,19 @@ void* dereference(table_id_t id)
 
 int exit_dereference(table_id_t id)
 {
-    controls_t current = atomic_load(&global_table[id].controls);
-    controls_t new = current;
+    int8_t current = atomic_load(&global_table[id].reference_count);
+    int8_t new = current;
 
     do
     {
-        if((GET_TNORMAL(current.reference_count, FLAG_SHIFT) < 1) || (!IS_TFLAG(current.reference_count, FLAG_SHIFT)))
+        if(!(GET_TNORMAL(current, FLAG_SHIFT) > 0) || (!IS_TFLAG(current, FLAG_SHIFT)))
         {
             return -1;
         }
         new = current;
-        new.reference_count -= 1;
-        SET_TFLAG(new.reference_count, FLAG_SHIFT);
-    } while (!atomic_compare_exchange_weak(&global_table[id].controls, &current, new));
+        new -= 1;
+        SET_TFLAG(new, FLAG_SHIFT);
+    } while (!atomic_compare_exchange_weak(&global_table[id].reference_count, &current, new));
 
     return 0;
     

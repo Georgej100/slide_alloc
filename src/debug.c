@@ -35,8 +35,8 @@ void print_master_table()
 
     for(uint32_t id = 0; id < 9000; id++)
     {
-        controls_t controls = atomic_load(&global_table[id].controls);
-        printf("ID: %d, STATUS: %s, REFs: %d\n", id, IS_TFLAG(controls.reference_count, FLAG_SHIFT) == 1 ? "INUSE" : "FREE", GET_TNORMAL(controls.reference_count, FLAG_SHIFT));
+        int8_t controls = atomic_load(&global_table[id].reference_count);
+        printf("ID: %d, STATUS: %s, REFs: %d\n", id, IS_TFLAG(controls, FLAG_SHIFT) == 1 ? "INUSE" : "FREE", GET_TNORMAL(controls, FLAG_SHIFT));
     }
 
 #endif

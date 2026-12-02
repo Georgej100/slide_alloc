@@ -27,26 +27,26 @@ int bubble_compact(void)
         heap_chunk_t* next = (void*)cur + span;
         enum State st = FREE;
         table_entry_t* entry = NULL;
-        controls_t exp;
+        int8_t exp;
 
         if (cur->id != -1)
         {
             entry = &global_table[cur->id];
-            exp = atomic_load(&entry->controls);
+            exp = atomic_load(&entry->reference_count);
             for (;;)
             {
-                if (!IS_TFLAG(exp.reference_count, FLAG_SHIFT)) { st = FREE; break; }
-                if (GET_TNORMAL(exp.reference_count, FLAG_SHIFT) != 0)            { st = OBSERVED; break; }
+                if (!IS_TFLAG(exp, FLAG_SHIFT)) { st = FREE; break; }
+                if (GET_TNORMAL(exp, FLAG_SHIFT) != 0)            { st = OBSERVED; break; }
 
-                controls_t lock = exp;                    // rebuilt every try
-                lock.reference_count = -1;
-                SET_TFLAG(lock.reference_count, FLAG_SHIFT);
-                printf("%d\n", lock.reference_count);
-                if (atomic_compare_exchange_weak(&entry->controls, &exp, lock))
+                int8_t lock = exp;                    // rebuilt every try
+                lock = -1;
+                SET_TFLAG(lock, FLAG_SHIFT);
+                
+                if (atomic_compare_exchange_weak(&entry->reference_count, &exp, lock))
                 {
                     if (entry->raw != (void*)cur + sizeof(heap_chunk_t))
                     {
-                        atomic_store(&entry->controls, exp);   // not ours: restore, treat as free
+                        atomic_store(&entry->reference_count, exp);   // not ours: restore, treat as free
                         st = FREE;
                     }
                     else st = UNOBSERVED;
@@ -80,9 +80,7 @@ int bubble_compact(void)
                 memmove(spot, cur, span);
                 entry->raw = (void*)spot + sizeof(heap_chunk_t);
             }
-            controls_t unlocked = { .reference_count = 0 };
-            SET_TFLAG(unlocked.reference_count, FLAG_SHIFT);
-            atomic_store(&entry->controls, unlocked);
+            atomic_store(&entry->reference_count, 0 | FLAG_SHIFT);
             break;
         }
         }
@@ -102,7 +100,6 @@ int bubble_compact(void)
     gap->size = free_behind - sizeof(heap_chunk_t);
     gap->id = -1;
     gap->flags = 0;
-    return free_behind;
    
     return free_behind;
 }
