@@ -1,5 +1,7 @@
 #include <memory.h>
 #include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include "alloc.h"
 #include "masks.h"
 #include "master_table.h"
@@ -12,95 +14,91 @@ enum State
     OBSERVED,
 };
 
-int bubble_compact()
+int bubble_compact(void)
 {
     size_t free_behind = 0;
-    heap_chunk_t* current_chunk = global_heap.memory;
-    heap_chunk_t* next_chunk;
+    heap_chunk_t* cur = global_heap.memory;
+    void* end = atomic_load(&global_heap.state).head;      // snapshot once
 
-    heap_state_t state = atomic_load(&global_heap.state);
-    
-    while (current_chunk != (heap_chunk_t*)state.head) // Mabye unsafe
+    while ((void*)cur < end)
     {
-        enum State current_state = FREE;
-        next_chunk = (void*)current_chunk + sizeof(heap_chunk_t) + current_chunk->size;
-        table_entry_t* entry = &global_table[current_chunk->id];
-        
-        if (!IS_FLAG(current_chunk->flags, CHUNK_USE_MASK))
-        {
-            current_state = FREE;
-        }
-        else
-        {
-            controls_t expected_entry = atomic_load(&entry->controls);
-            controls_t new_entry = expected_entry;
+        size_t span = sizeof(heap_chunk_t) + cur->size;
+        heap_chunk_t* next = (void*)cur + span;
+        enum State st = FREE;
+        table_entry_t* entry = NULL;
+        controls_t exp;
 
-            do
+        if (cur->id != -1)
+        {
+            entry = &global_table[cur->id];
+            exp = atomic_load(&entry->controls);
+            for (;;)
             {
-                if (expected_entry.reference_count > 0)
+                if (!IS_FLAG(exp.flags, ENTRY_USE_MASK)) { st = FREE; break; }
+                if (exp.reference_count != 0)            { st = OBSERVED; break; }
+
+                controls_t lock = exp;                    // rebuilt every try
+                lock.reference_count = -1;
+                if (atomic_compare_exchange_weak(&entry->controls, &exp, lock))
                 {
-                    current_state = OBSERVED;
+                    if (entry->raw != (void*)cur + sizeof(heap_chunk_t))
+                    {
+                        atomic_store(&entry->controls, exp);   // not ours: restore, treat as free
+                        st = FREE;
+                    }
+                    else st = UNOBSERVED;
                     break;
                 }
-                
-                new_entry.reference_count = -1;
-                current_state = UNOBSERVED;
-            } while (!atomic_compare_exchange_weak(&entry->controls, &expected_entry, new_entry));
-
+            }
         }
 
-
-        switch (current_state)
+        switch (st)
         {
         case FREE:
-            free_behind = free_behind + sizeof(heap_chunk_t) + current_chunk->size;
+            free_behind += span;
             break;
-        
+
         case OBSERVED:
-            if(free_behind != 0)
+            if (free_behind != 0)
             {
-                heap_chunk_t* behind = (void*)current_chunk - free_behind;
-                behind->size = free_behind - sizeof(heap_chunk_t);
-                behind->id = -1;
-                behind->flags = 0;
+                heap_chunk_t* gap = (void*)cur - free_behind;
+                gap->size = free_behind - sizeof(heap_chunk_t);
+                gap->id = -1;
+                gap->flags = 0;
             }
             free_behind = 0;
             break;
-        
+
         case UNOBSERVED:
-            heap_chunk_t* new_spot = (void*)current_chunk - free_behind;
-            memmove(new_spot, current_chunk, (sizeof(heap_chunk_t) + current_chunk->size));
-            entry->raw = (void*)new_spot + sizeof(heap_chunk_t);
-            controls_t tmp = atomic_load(&entry->controls);
-            tmp.reference_count = 0;
-            atomic_store(&entry->controls, tmp);
+        {
+            if (free_behind != 0)
+            {
+                heap_chunk_t* spot = (void*)cur - free_behind;
+                memmove(spot, cur, span);
+                entry->raw = (void*)spot + sizeof(heap_chunk_t);
+            }
+            controls_t unlocked = { .flags = ENTRY_USE_MASK, .reference_count = 0 };
+            atomic_store(&entry->controls, unlocked);
+            break;
         }
-
-        current_chunk = next_chunk;
-        
+        }
+        cur = next;
     }
-    
 
-    heap_state_t current_state = atomic_load(&global_heap.state);
-    
-    
-    heap_state_t new_state = {
-        .head = (void*)current_state.head - free_behind,
-        .size = current_state.size + free_behind,
-    };
+    if (free_behind == 0) return 0;                       // fixes #
 
-    if(!atomic_compare_exchange_weak(&global_heap.state, &current_state, new_state))
+    heap_chunk_t* gap = (void*)cur - free_behind;
+    heap_state_t s = atomic_load(&global_heap.state);
+    while (s.head == (void*)cur)
     {
-        new_state.head->size = free_behind - sizeof(heap_chunk_t);
-        new_state.head->id = -1;
-        new_state.head->flags = 0;
+        heap_state_t n = { .head = gap, .size = s.size + free_behind };
+        if (atomic_compare_exchange_strong(&global_heap.state, &s, n))
+            return free_behind;
     }
-    else
-    {
-        release_memory(new_state.head, free_behind);
-    }
-    
-
+    gap->size = free_behind - sizeof(heap_chunk_t);
+    gap->id = -1;
+    gap->flags = 0;
     return free_behind;
-    
+   
+    return free_behind;
 }

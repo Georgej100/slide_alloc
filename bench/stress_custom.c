@@ -40,7 +40,6 @@ void* stress_func(void* arg)
             table_id_t token = salloc(size);
             if(token < 0)
             {
-                printf("%d, %ld\n", token, size);
                 perror("ALLOCATOR CRASH!!\n");
             }
             slots[i] = token;
@@ -59,10 +58,17 @@ void* stress_func(void* arg)
     }
     atomic_fetch_add(&align, 1);
 
+    int iw = 0;
     while (1)
     {
         uint64_t r64 = next_u64();
         size_t slot = Pareto_80_20_6_Rand(&pareto_data, (uint32_t)(r64 & 0xFFFFFFFF), (uint32_t)(r64 >> 32));
+
+        if(iw % 13 == 0)
+        {
+            bubble_compact();
+        }
+        iw++;
 
         if(slots[slot] == -1)
         {
@@ -71,8 +77,9 @@ void* stress_func(void* arg)
             if(token < 0)
             {
                 
-                printf("%d, %ld\n", token, size);
                 perror("ALLOCATOR CRASH!!\n");
+                printf("%d\n", token);
+                abort();
             }
             slots[slot] = token;
             sizes[slot] = size;
@@ -85,6 +92,8 @@ void* stress_func(void* arg)
             if(*(size_t*)dereference(slots[slot]) != sizes[slot])
             {
                 perror("HEAP CORRUPTION!!\n");
+                printf("%ld\n", *(size_t*)dereference(slots[slot]));
+                abort();
             }
             exit_dereference(slots[slot]);
             
@@ -99,10 +108,19 @@ void* stress_func(void* arg)
     return NULL;
 }
 
+void* compact(void* arg)
+{
+    arg = arg;
+    while (1)
+    {
+        printf("%d\n", bubble_compact());
+    }
+    
+}
 
 int main(int argc, char const *argv[])
 {
-    heap_init(100000 * 4096, (NUM_SLOTS + 100));
+    heap_init(50000 * 4096, (NUM_SLOTS + 100));
     
     srand(RNG_SEED);
     (void)argc;
@@ -120,13 +138,16 @@ int main(int argc, char const *argv[])
         pthread_create(&thread[i], NULL, stress_func, NULL);
     }
 
+    //pthread_t compactor;
+    //pthread_create(&compactor, NULL, compact, NULL);
+
     while (align != NUM_THREADS)
     {
         continue;
     }
     
 
-    for(int x = 0; x < TEST_DURATION; x++)
+    while(1)
     {
         sleep(1);
         fprintf(file, "%ld, %ld\n", total_needed / 1024, get_current_rss());

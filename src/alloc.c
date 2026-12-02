@@ -7,6 +7,7 @@
 #include "masks.h"
 #include "master_table.h"
 #include "heap_manager.h"
+#include "../lstack/lstack.h"
 
 heap_t global_heap;
 
@@ -35,6 +36,8 @@ int heap_init(size_t initial_size, size_t num_entries)
     CLEAR_FLAG(first->flags, CHUNK_USE_MASK);
 
 
+
+
     heap_state_t tmp = {
         .head = first,
         .size = initial_size,
@@ -46,25 +49,27 @@ int heap_init(size_t initial_size, size_t num_entries)
 }
 
 table_id_t salloc(size_t size)
-{
+{    
+    //fprintf(stdout, "%ld\n", atomic_load(&global_heap.state).size);
     ASSERT_RET(size > 0, HEAP_ALLOC_TOO_SMALL);
-
-    table_id_t id = get_next_id();
-
-    if (id < 0)
-        return HEAP_ALLOC_NO_IDS;
 
     heap_state_t current = atomic_load(&global_heap.state);
     heap_state_t next;
 
     size_t required = sizeof(heap_chunk_t) + size;
 
+    table_id_t id = get_next_id();
+
+    if (id < 0)
+        return HEAP_ALLOC_NO_IDS;
+
     do
     {
         
         if(current.size < required)
         {
-            return HEAP_ALLOC_TOO_SMALL;   
+            return_id(id);
+            return HEAP_ALLOC_TOO_SMALL;
         }
         next = current;
 
@@ -80,9 +85,8 @@ table_id_t salloc(size_t size)
 
     //printf("%ld\n", next.size);
 
-    heap_chunk_t* chunk = current.head;
 
-    setup_chunk((void*)chunk, size, id, CHUNK_USE_MASK);
+    heap_chunk_t* chunk = current.head;
 
     global_table[id].raw = (void*)chunk + sizeof(heap_chunk_t);
     
@@ -90,6 +94,8 @@ table_id_t salloc(size_t size)
         .flags = ENTRY_USE_MASK,
         .reference_count = 0,
     };
+
+    setup_chunk((void*)chunk, size, id, CHUNK_USE_MASK);
 
     atomic_store(&global_table[id].controls, tmp);
 
@@ -106,32 +112,27 @@ void setup_chunk(heap_chunk_t* chunk, size_t size, table_id_t id, uint8_t flags)
 
 int sfree(table_id_t id)
 {
-    controls_t old_master = atomic_load(&global_table[id].controls);
-    controls_t new_master = old_master;
-
-    do {
-        
-        if (!IS_FLAG(old_master.flags, ENTRY_USE_MASK)) {
-            return 0; 
+    controls_t cur = atomic_load(&global_table[id].controls);
+    for (;;) {
+        if (!IS_FLAG(cur.flags, ENTRY_USE_MASK)) return 0;
+        if (cur.reference_count > 0) return -1;            // still referenced
+        if (cur.reference_count == -1) {                   // compactor is moving it
+            cur = atomic_load(&global_table[id].controls);
+            continue;
         }
-        
-        if(old_master.reference_count != 0)
-        {
-            return -1;
-        }
-        
-        CLEAR_FLAG(new_master.flags, ENTRY_USE_MASK);
-        new_master.reference_count = 0;
+        controls_t locked = cur;
+        locked.reference_count = -1;
+        if (atomic_compare_exchange_weak(&global_table[id].controls, &cur, locked)) break;
+    }
 
-    } while (!atomic_compare_exchange_weak(&global_table[id].controls, &old_master, new_master));
+    heap_chunk_t* chunk = (void*)global_table[id].raw - sizeof(heap_chunk_t);
+    chunk->id = -1;
+    CLEAR_FLAG(chunk->flags, CHUNK_USE_MASK);
 
-    heap_chunk_t* entry = (void*)global_table[id].raw - sizeof(heap_chunk_t);
-    CLEAR_FLAG(entry->flags, CHUNK_USE_MASK);
-    entry->flags = 0;
-    entry->id = -1;
+    controls_t freed = { .flags = 0, .reference_count = 0 };
+    atomic_store(&global_table[id].controls, freed);
 
     ASSERT_RET(return_id(id) != MASTER_RETURN_UNUSED, -2);
-
     return 0;
 }
 
@@ -146,9 +147,11 @@ void* dereference(table_id_t id)
         {
             return NULL;
         }
+
+        new = current;
         
 
-        while(current.reference_count == -1);
+        while(atomic_load(&global_table[id].controls).reference_count == -1);
         new.reference_count += 1;
     } while (!atomic_compare_exchange_weak(&global_table[id].controls, &current, new));
 
@@ -167,6 +170,7 @@ int exit_dereference(table_id_t id)
         {
             return -1;
         }
+        new = current;
         new.reference_count -= 1;
     } while (!atomic_compare_exchange_weak(&global_table[id].controls, &current, new));
 

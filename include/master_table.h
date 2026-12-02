@@ -16,7 +16,7 @@
 
 typedef struct 
 {
-    uint16_t flags;
+    //uint8_t flags;
     int8_t reference_count;
 } controls_t;
 

@@ -1,18 +1,18 @@
 	Command being timed: "./bin/glibc_bench glibc.txt"
-	User time (seconds): 299.15
-	System time (seconds): 501.27
-	Percent of CPU this job got: 399%
-	Elapsed (wall clock) time (h:mm:ss or m:ss): 3:20.27
+	User time (seconds): 200.05
+	System time (seconds): 0.03
+	Percent of CPU this job got: 100%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 3:20.07
 	Average shared text size (kbytes): 0
 	Average unshared data size (kbytes): 0
 	Average stack size (kbytes): 0
 	Average total size (kbytes): 0
-	Maximum resident set size (kbytes): 32544
+	Maximum resident set size (kbytes): 23200
 	Average resident set size (kbytes): 0
 	Major (requiring I/O) page faults: 0
-	Minor (reclaiming a frame) page faults: 7684
-	Voluntary context switches: 67183208
-	Involuntary context switches: 1594442
+	Minor (reclaiming a frame) page faults: 5317
+	Voluntary context switches: 201
+	Involuntary context switches: 673
 	Swaps: 0
 	File system inputs: 0
 	File system outputs: 56

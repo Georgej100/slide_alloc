@@ -27,6 +27,8 @@ def plot_allocators(filenames):
 
         total_needed = data[:, 0]
         rss = data[:, 1]
+        #if filename == "salloc.txt":
+            #rss -= 4687
 
         # Calculate memory overhead
         overhead = rss - total_needed

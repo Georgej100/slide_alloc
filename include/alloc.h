@@ -33,12 +33,12 @@ typedef struct
 typedef struct
 {
     void* memory;
-    void* memory_request_callback;
     master_table_t* master_table;
     _Atomic heap_state_t state;
 } heap_t;
 
 extern heap_t global_heap;
+extern heap_t global_heap;;
 
 /*
  * Initialises the user given heap pointer

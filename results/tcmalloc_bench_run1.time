@@ -1,18 +1,18 @@
 	Command being timed: "./bin/tcmalloc_bench tcmalloc.txt"
-	User time (seconds): 299.78
-	System time (seconds): 500.59
-	Percent of CPU this job got: 399%
-	Elapsed (wall clock) time (h:mm:ss or m:ss): 3:20.31
+	User time (seconds): 199.89
+	System time (seconds): 0.15
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 3:20.07
 	Average shared text size (kbytes): 0
 	Average unshared data size (kbytes): 0
 	Average stack size (kbytes): 0
 	Average total size (kbytes): 0
-	Maximum resident set size (kbytes): 44580
+	Maximum resident set size (kbytes): 29432
 	Average resident set size (kbytes): 0
 	Major (requiring I/O) page faults: 0
-	Minor (reclaiming a frame) page faults: 10163
-	Voluntary context switches: 65838804
-	Involuntary context switches: 1564955
+	Minor (reclaiming a frame) page faults: 6308
+	Voluntary context switches: 201
+	Involuntary context switches: 3049
 	Swaps: 0
 	File system inputs: 0
 	File system outputs: 56

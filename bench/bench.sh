@@ -6,6 +6,7 @@ BINS=(
   "./bin/jemalloc_bench"
   "./bin/mimalloc_bench"
   "./bin/tcmalloc_bench"
+  "./bin/salloc_bench"
 )
 
 # Matching arguments for each binary index above
@@ -14,6 +15,7 @@ ARGS=(
   "jemalloc.txt"
   "mimalloc.txt"
   "tcmalloc.txt"
+  "salloc.txt"
 )
 
 CORES="0,2,4,6"   
