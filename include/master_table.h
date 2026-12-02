@@ -16,7 +16,7 @@
 
 typedef struct  
 {
-    void* raw;
+    uint32_t raw;
     _Atomic int8_t reference_count;
 } table_entry_t;
 

@@ -44,7 +44,8 @@ int bubble_compact(void)
                 
                 if (atomic_compare_exchange_weak(&entry->reference_count, &exp, lock))
                 {
-                    if (entry->raw != (void*)cur + sizeof(heap_chunk_t))
+                    void* rw = entry->raw + global_heap.memory;
+                    if (rw != (void*)cur + sizeof(heap_chunk_t))
                     {
                         atomic_store(&entry->reference_count, exp);   // not ours: restore, treat as free
                         st = FREE;
@@ -78,7 +79,7 @@ int bubble_compact(void)
             {
                 heap_chunk_t* spot = (void*)cur - free_behind;
                 memmove(spot, cur, span);
-                entry->raw = (void*)spot + sizeof(heap_chunk_t);
+                entry->raw = ((void*)spot + sizeof(heap_chunk_t)) - global_heap.memory;
             }
             atomic_store(&entry->reference_count, 0 | FLAG_SHIFT);
             break;

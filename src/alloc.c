@@ -89,7 +89,7 @@ table_id_t salloc(size_t size)
 
     heap_chunk_t* chunk = current.head;
 
-    global_table[id].raw = (void*)chunk + sizeof(heap_chunk_t);
+    global_table[id].raw = ((void*)chunk + sizeof(heap_chunk_t)) - global_heap.memory;
     
     SET_TFLAG(global_table[id].reference_count, FLAG_SHIFT);
 
@@ -122,7 +122,7 @@ int sfree(table_id_t id)
         if (atomic_compare_exchange_weak(&global_table[id].reference_count, &entry, locked)) break;
     }
 
-    heap_chunk_t* chunk = (void*)global_table[id].raw - sizeof(heap_chunk_t);
+    heap_chunk_t* chunk = global_heap.memory + global_table[id].raw - sizeof(heap_chunk_t);
     chunk->id = -1;
     CLEAR_FLAG(chunk->flags, CHUNK_USE_MASK);
 
@@ -151,7 +151,7 @@ void* dereference(table_id_t id)
         new += 1;
     } while (!atomic_compare_exchange_weak(&global_table[id].reference_count, &current, new));
 
-    return global_table[id].raw;
+    return global_table[id].raw + (void*)global_heap.memory;
     
 }
 
