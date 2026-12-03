@@ -10,8 +10,7 @@
 #include "heap_manager.h"
 #include "../lstack/lstack.h"
 
-heap_t global_heap[7];
-uint8_t heap_code;
+heap_t global_heap;
 
 int heap_init(size_t initial_size, size_t num_entries)
 {
@@ -25,16 +24,14 @@ int heap_init(size_t initial_size, size_t num_entries)
 
     master_table_init(table, num_entries);
 
-    for (uint8_t i = 0; i < 7; i++)
-    {
-        void* heap_memory = get_memory(initial_size);
+    void* heap_memory = get_memory(initial_size);
         if(heap_memory == NULL)
         {
             return -1;
         }
 
-        global_heap[i].master_table = &global_table_state;
-        global_heap[i].memory = heap_memory;  
+        global_heap.master_table = &global_table_state;
+        global_heap.memory = heap_memory;  
         
         heap_chunk_t* first = (heap_chunk_t*)heap_memory;
         first->size = (initial_size) - sizeof(heap_chunk_t);
@@ -45,8 +42,7 @@ int heap_init(size_t initial_size, size_t num_entries)
             .size = initial_size,
         };
 
-        atomic_store(&global_heap[i].state, tmp);
-    }
+        atomic_store(&global_heap.state, tmp);
 
     return HEAP_INIT_SUCCESS;
 }
