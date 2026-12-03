@@ -25,7 +25,7 @@ typedef int32_t table_id_t;
 typedef struct 
 {
     table_entry_t* entries;
-    size_t amount_entries;
+    int64_t amount_entries;
 } master_table_t;
 
 extern table_entry_t* global_table;

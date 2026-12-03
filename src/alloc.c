@@ -10,7 +10,8 @@
 #include "heap_manager.h"
 #include "../lstack/lstack.h"
 
-heap_t global_heap;
+heap_t global_heap[7];
+uint8_t heap_code;
 
 int heap_init(size_t initial_size, size_t num_entries)
 {
@@ -22,29 +23,30 @@ int heap_init(size_t initial_size, size_t num_entries)
         return -1;
     }
 
-    void* heap_memory = get_memory(initial_size);
-    if(heap_memory == NULL)
-    {
-        return -1;
-    }
-
-    global_heap.master_table = &global_table_state;
-    global_heap.memory = heap_memory;
     master_table_init(table, num_entries);
 
-    heap_chunk_t* first = (heap_chunk_t*)heap_memory;
-    first->size = (initial_size) - sizeof(heap_chunk_t);
-    CLEAR_FLAG(first->flags, CHUNK_USE_MASK);
+    for (uint8_t i = 0; i < 7; i++)
+    {
+        void* heap_memory = get_memory(initial_size);
+        if(heap_memory == NULL)
+        {
+            return -1;
+        }
 
+        global_heap[i].master_table = &global_table_state;
+        global_heap[i].memory = heap_memory;  
+        
+        heap_chunk_t* first = (heap_chunk_t*)heap_memory;
+        first->size = (initial_size) - sizeof(heap_chunk_t);
+        CLEAR_FLAG(first->flags, CHUNK_USE_MASK);
 
+        heap_state_t tmp = {
+            .head = first,
+            .size = initial_size,
+        };
 
-
-    heap_state_t tmp = {
-        .head = first,
-        .size = initial_size,
-    };
-
-    atomic_store(&global_heap.state, tmp);
+        atomic_store(&global_heap[i].state, tmp);
+    }
 
     return HEAP_INIT_SUCCESS;
 }
@@ -54,7 +56,7 @@ table_id_t salloc(size_t size)
     //fprintf(stdout, "%ld\n", atomic_load(&global_heap.state).size);
     ASSERT_RET(size > 0, HEAP_ALLOC_TOO_SMALL);
 
-    heap_state_t current = atomic_load(&global_heap.state);
+    heap_state_t current = atomic_load(&global_heap[heap_code].state);
     heap_state_t next;
 
     size_t required = sizeof(heap_chunk_t) + size;
@@ -62,7 +64,10 @@ table_id_t salloc(size_t size)
     table_id_t id = get_next_id();
 
     if (id < 0)
+    {
+        perror("NO IDS");
         return HEAP_ALLOC_NO_IDS;
+    }
 
     do
     {
@@ -70,6 +75,7 @@ table_id_t salloc(size_t size)
         if(current.size < required)
         {
             return_id(id);
+            perror("NO SPACE\n");
             return HEAP_ALLOC_TOO_SMALL;
         }
         next = current;
@@ -79,7 +85,7 @@ table_id_t salloc(size_t size)
         next.size = (next.size - required);
 
     } while (!atomic_compare_exchange_weak(
-        &global_heap.state,
+        &global_heap[heap_code].state,
         &current,
         next
     ));
@@ -89,7 +95,7 @@ table_id_t salloc(size_t size)
 
     heap_chunk_t* chunk = current.head;
 
-    global_table[id].raw = ((void*)chunk + sizeof(heap_chunk_t)) - global_heap.memory;
+    global_table[id].raw = ((void*)chunk + sizeof(heap_chunk_t)) - global_heap[heap_code].memory;
     
     SET_TFLAG(global_table[id].reference_count, FLAG_SHIFT);
 
@@ -122,7 +128,7 @@ int sfree(table_id_t id)
         if (atomic_compare_exchange_weak(&global_table[id].reference_count, &entry, locked)) break;
     }
 
-    heap_chunk_t* chunk = global_heap.memory + global_table[id].raw - sizeof(heap_chunk_t);
+    heap_chunk_t* chunk = global_heap[heap_code].memory + global_table[id].raw - sizeof(heap_chunk_t);
     chunk->id = -1;
     CLEAR_FLAG(chunk->flags, CHUNK_USE_MASK);
 
@@ -134,6 +140,12 @@ int sfree(table_id_t id)
 
 void* dereference(table_id_t id)
 {
+    
+    if (id > global_table_state.amount_entries)
+    {
+        perror("INVALID ID\n");
+    }
+    
     int8_t current = atomic_load(&global_table[id].reference_count);
     int8_t new = current;
 

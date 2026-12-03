@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <stdatomic.h>
 #include <sys/resource.h>
+#include <malloc.h>
 #include <string.h>
 #include <unistd.h>
 #include "../bench/test_params.h"
@@ -14,7 +15,10 @@
 
 
 _Atomic size_t total_needed = 0;
-_Atomic int align = 0;
+
+FILE* file;
+
+
 
 static uint64_t rng_state = RNG_SEED;
 static inline uint64_t next_u64(void) {
@@ -24,6 +28,16 @@ static inline uint64_t next_u64(void) {
     return z ^ (z >> 31);
 }
 
+/*
+static size_t pick_size(long iter)
+{
+    // phase changes every 20k iterations
+    int phase = (iter / 20000) % 4;
+    static const size_t lo[] = {16,   256,  4096, 64};
+    static const size_t hi[] = {128, 2048, 32768, 512};
+    return lo[phase] + (size_t)(next_u64() % (hi[phase] - lo[phase]));
+}*/
+
 void* stress_func(void* arg)
 {
     arg = arg;
@@ -32,43 +46,17 @@ void* stress_func(void* arg)
 
     table_id_t slots[(NUM_SLOTS / NUM_THREADS)];
     size_t sizes[(NUM_SLOTS / NUM_THREADS)];
-    for (size_t i = 0; i < (NUM_SLOTS / NUM_THREADS); i++) 
+    
+    for (table_id_t i = 0; i < (NUM_SLOTS / NUM_THREADS); i++)
     {
-        if (i % 3 == 0)
-        {
-            size_t size = rand_inv_size(MAX_ALLOC_SIZE) + MIN_ALLOC_SIZE;
-            table_id_t token = salloc(size);
-            if(token < 0)
-            {
-                perror("ALLOCATOR CRASH!!\n");
-            }
-            slots[i] = token;
-            sizes[i] = size;
-            atomic_fetch_add(&total_needed, size);
-            *(size_t*)dereference(token) = size;
-            exit_dereference(token);
-        }
-        else
-        {
-            slots[i] = -1;
-        }
-        
-        
-        
+        slots[i] = -1;
     }
-    atomic_fetch_add(&align, 1);
+    
 
-    int iw = 0;
-    while (1)
+    for(int time = 0; time < TEST_DURATION; time++)
     {
         uint64_t r64 = next_u64();
-        size_t slot = Pareto_80_20_6_Rand(&pareto_data, (uint32_t)(r64 & 0xFFFFFFFF), (uint32_t)(r64 >> 32));
-
-        if(iw % 13 == 0)
-        {
-            bubble_compact();
-        }
-        iw++;
+        table_id_t slot = Pareto_80_20_6_Rand(&pareto_data, (uint32_t)(r64 & 0xFFFFFFFF), (uint32_t)(r64 >> 32));
 
         if(slots[slot] == -1)
         {
@@ -76,14 +64,11 @@ void* stress_func(void* arg)
             table_id_t token = salloc(size);
             if(token < 0)
             {
-                
                 perror("ALLOCATOR CRASH!!\n");
-                printf("%d\n", token);
-                abort();
             }
+            atomic_fetch_add(&total_needed, size);
             slots[slot] = token;
             sizes[slot] = size;
-            atomic_fetch_add(&total_needed, size);
             *(size_t*)dereference(token) = size;
             exit_dereference(token);
         }
@@ -92,39 +77,39 @@ void* stress_func(void* arg)
             if(*(size_t*)dereference(slots[slot]) != sizes[slot])
             {
                 perror("HEAP CORRUPTION!!\n");
-                printf("%ld\n", *(size_t*)dereference(slots[slot]));
-                abort();
             }
             exit_dereference(slots[slot]);
-            
             sfree(slots[slot]);
-            slots[slot] = -1;
             atomic_fetch_sub(&total_needed, sizes[slot]);
+            slots[slot] = -1;
+            
         }
-        
+        if(time % 10)
+        {
+            fprintf(file, "%ld, %ld\n", total_needed / 1024, get_current_rss());
+        }
+        if (time % 50000 == 0) {
+            for (size_t i = 0; i < (NUM_SLOTS / NUM_THREADS); i++) {
+            if (slots[i] && (next_u64() % 10) < 7) {
+                sfree(slots[i]);
+                atomic_fetch_sub(&total_needed, sizes[i]);
+                slots[i] = -1;
+            }
+        }
+}
     }
-    
+    fflush(file);
 
     return NULL;
 }
 
-void* compact(void* arg)
-{
-    arg = arg;
-    while (1)
-    {
-        printf("%d\n", bubble_compact());
-    }
-    
-}
 
 int main(int argc, char const *argv[])
 {
-    heap_init(50000 * 4096, (NUM_SLOTS + 100));
-    
+    heap_init(SIZE_MAX, NUM_SLOTS + 10);
     srand(RNG_SEED);
     (void)argc;
-    FILE* file = fopen(argv[1], "a");
+    file = fopen(argv[1], "a");
     if (file == NULL) 
     {
         perror("Failed to open output file");
@@ -138,21 +123,9 @@ int main(int argc, char const *argv[])
         pthread_create(&thread[i], NULL, stress_func, NULL);
     }
 
-    //pthread_t compactor;
-    //pthread_create(&compactor, NULL, compact, NULL);
-
-    while (align != NUM_THREADS)
-    {
-        continue;
-    }
     
 
-    while(1)
-    {
-        sleep(1);
-        fprintf(file, "%ld, %ld\n", total_needed / 1024, get_current_rss());
-        fflush(file);
-    }
+    for (int i = 0; i < NUM_THREADS; i++)
+        pthread_join(thread[i], NULL);
 
-    exit(EXIT_SUCCESS);
 }

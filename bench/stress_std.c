@@ -14,7 +14,10 @@
 
 
 _Atomic size_t total_needed = 0;
-_Atomic int align = 0;
+
+FILE* file;
+
+
 
 static uint64_t rng_state = RNG_SEED;
 static inline uint64_t next_u64(void) {
@@ -24,6 +27,16 @@ static inline uint64_t next_u64(void) {
     return z ^ (z >> 31);
 }
 
+/*
+static size_t pick_size(long iter)
+{
+    // phase changes every 20k iterations
+    int phase = (iter / 20000) % 4;
+    static const size_t lo[] = {16,   256,  4096, 64};
+    static const size_t hi[] = {128, 2048, 32768, 512};
+    return lo[phase] + (size_t)(next_u64() % (hi[phase] - lo[phase]));
+}*/
+
 void* stress_func(void* arg)
 {
     arg = arg;
@@ -32,32 +45,9 @@ void* stress_func(void* arg)
 
     void* slots[(NUM_SLOTS / NUM_THREADS)];
     size_t sizes[(NUM_SLOTS / NUM_THREADS)];
-    for (size_t i = 0; i < (NUM_SLOTS / NUM_THREADS); i++) 
-    {
-        if (i % 3 == 0)
-        {
-            size_t size = rand_inv_size(MAX_ALLOC_SIZE) + MIN_ALLOC_SIZE;
-            void* token = malloc(size);
-            if(token == NULL)
-            {
-                perror("ALLOCATOR CRASH!!\n");
-            }
-            slots[i] = token;
-            sizes[i] = size;
-            atomic_fetch_add(&total_needed, size);
-            *(size_t*)token = size;
-        }
-        else
-        {
-            slots[i] = NULL;
-        }
-        
-        
-        
-    }
-    atomic_fetch_add(&align, 1);
+    
 
-    while (1)
+    for(int time = 0; time < TEST_DURATION; time++)
     {
         uint64_t r64 = next_u64();
         size_t slot = Pareto_80_20_6_Rand(&pareto_data, (uint32_t)(r64 & 0xFFFFFFFF), (uint32_t)(r64 >> 32));
@@ -70,9 +60,9 @@ void* stress_func(void* arg)
             {
                 perror("ALLOCATOR CRASH!!\n");
             }
+            atomic_fetch_add(&total_needed, size);
             slots[slot] = token;
             sizes[slot] = size;
-            atomic_fetch_add(&total_needed, size);
             *(size_t*)token = size;
         }
         else
@@ -83,12 +73,25 @@ void* stress_func(void* arg)
             }
             
             free(slots[slot]);
-            slots[slot] = NULL;
             atomic_fetch_sub(&total_needed, sizes[slot]);
+            slots[slot] = NULL;
+            
         }
-        
+        if(time % 10)
+        {
+            fprintf(file, "%ld, %ld\n", total_needed / 1024, get_current_rss());
+        }
+        if (time % 50000 == 0) {
+            for (size_t i = 0; i < (NUM_SLOTS / NUM_THREADS); i++) {
+            if (slots[i] && (next_u64() % 10) < 7) {
+                free(slots[i]);
+                atomic_fetch_sub(&total_needed, sizes[i]);
+                slots[i] = NULL;
+            }
+        }
+}
     }
-    
+    fflush(file);
 
     return NULL;
 }
@@ -98,7 +101,7 @@ int main(int argc, char const *argv[])
 {
     srand(RNG_SEED);
     (void)argc;
-    FILE* file = fopen(argv[1], "a");
+    file = fopen(argv[1], "a");
     if (file == NULL) 
     {
         perror("Failed to open output file");
@@ -112,18 +115,9 @@ int main(int argc, char const *argv[])
         pthread_create(&thread[i], NULL, stress_func, NULL);
     }
 
-    while (align != NUM_THREADS)
-    {
-        continue;
-    }
     
 
-    for(int x = 0; x < TEST_DURATION; x++)
-    {
-        sleep(1);
-        fprintf(file, "%ld, %ld\n", total_needed / 1024, get_current_rss());
-        fflush(file);
-    }
+    for (int i = 0; i < NUM_THREADS; i++)
+        pthread_join(thread[i], NULL);
 
-    exit(EXIT_SUCCESS);
 }
