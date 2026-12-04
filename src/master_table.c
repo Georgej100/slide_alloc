@@ -9,16 +9,20 @@
 
 #include <stdio.h>
 
-table_entry_t* global_table;
+uint32_t* global_table_raws;
+_Atomic int8_t* global_table_refs;
 master_table_t global_table_state;
 
 lstack_t freelist;
 
-int master_table_init(void* entries, size_t num)
+int master_table_init(uint32_t* raws, _Atomic int8_t* refs, size_t num)
 {
-    global_table = entries;
     global_table_state.amount_entries = num;
-    global_table_state.entries = entries;
+
+    global_table_raws = raws;
+    global_table_refs = refs;
+    global_table_state.raws = raws;
+    global_table_state.refs = refs;
 
     lstack_init(&freelist, num);
 

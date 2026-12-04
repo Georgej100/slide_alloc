@@ -6,7 +6,7 @@
 
 #define INC_BUFFER 100
 
-#define HEAP_COUNT 7
+#define HEAP_COUNT 32
 
 #define HEAP_INIT_SUCCESS 0
 #define HEAP_INIT_INVALID_MEMORY -1
@@ -24,6 +24,7 @@ typedef struct
     size_t size;
     table_id_t id;
     _Atomic uint8_t flags;
+    uint8_t slot;
 } heap_chunk_t;
 
 typedef struct
@@ -37,7 +38,9 @@ typedef struct
 {
     void* memory;                 // start of this slot
     size_t capacity;              // bytes in this slot
+    _Atomic size_t free;
     _Atomic heap_state_t state;
+    
 } heap_slot_t;
 
 typedef struct

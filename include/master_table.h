@@ -13,25 +13,20 @@
 #define ENTRY_USE_MASK (1 << 0)
 
 
-
-typedef struct  
-{
-    uint32_t raw;
-    _Atomic int8_t reference_count;
-} table_entry_t;
-
 typedef int32_t table_id_t;
 
 typedef struct 
 {
-    table_entry_t* entries;
     int64_t amount_entries;
+    uint32_t* raws;
+    _Atomic int8_t* refs;
 } master_table_t;
 
-extern table_entry_t* global_table;
 extern master_table_t global_table_state;
+extern uint32_t* global_table_raws;
+extern _Atomic int8_t* global_table_refs;
 
-int master_table_init(void* entries, size_t num);
+int master_table_init(uint32_t* raws, _Atomic int8_t* refs, size_t num);
 
 table_id_t get_next_id();
 

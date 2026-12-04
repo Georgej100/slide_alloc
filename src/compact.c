@@ -62,13 +62,11 @@ int bubble_compact_slot(size_t slot_idx)
         size_t span = sizeof(heap_chunk_t) + cur->size;
         heap_chunk_t* next = (void*)cur + span;
         enum State st = FREE;
-        table_entry_t* entry = NULL;
         int8_t exp;
 
         if (cur->id != -1)
         {
-            entry = &global_table[cur->id];
-            exp = atomic_load(&entry->reference_count);
+            exp = atomic_load(&global_table_refs[cur->id]);
             for (;;)
             {
                 if (!IS_TFLAG(exp, FLAG_SHIFT)) { st = FREE; break; }
@@ -78,12 +76,12 @@ int bubble_compact_slot(size_t slot_idx)
                 lock = -1;
                 SET_TFLAG(lock, FLAG_SHIFT);
 
-                if (atomic_compare_exchange_weak(&entry->reference_count, &exp, lock))
+                if (atomic_compare_exchange_weak(&global_table_refs[cur->id], &exp, lock))
                 {
-                    void* rw = entry->raw + global_heap.memory;
+                    void* rw = global_table_raws[cur->id] + global_heap.memory;
                     if (rw != (void*)cur + sizeof(heap_chunk_t))
                     {
-                        atomic_store(&entry->reference_count, exp);   // not ours: restore, treat as free
+                        atomic_store(&global_table_refs[cur->id], exp);   // not ours: restore, treat as free
                         st = FREE;
                     }
                     else st = UNOBSERVED;
@@ -111,13 +109,14 @@ int bubble_compact_slot(size_t slot_idx)
 
         case UNOBSERVED:
         {
+            table_id_t id = cur->id;
             if (free_behind != 0)
             {
                 heap_chunk_t* spot = (void*)cur - free_behind;
                 memmove(spot, cur, span);
-                entry->raw = ((void*)spot + sizeof(heap_chunk_t)) - global_heap.memory;
+                global_table_raws[id] = ((void*)spot + sizeof(heap_chunk_t)) - global_heap.memory;
             }
-            atomic_store(&entry->reference_count, 0 | FLAG_SHIFT);
+            atomic_store(&global_table_refs[id], 0 | FLAG_SHIFT);
             break;
         }
         }

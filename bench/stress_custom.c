@@ -19,28 +19,27 @@ _Atomic size_t total_needed = 0;
 FILE* file;
 
 
-
-static uint64_t rng_state = RNG_SEED;
-static inline uint64_t next_u64(void) {
-    uint64_t z = (rng_state += 0x9e3779b97f4a7c15ULL);
+static inline uint64_t next_u64(uint64_t* rng_state) {
+    uint64_t z = (*rng_state += 0x9e3779b97f4a7c15ULL);
     z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
     z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
     return z ^ (z >> 31);
 }
 
 
-static size_t pick_size(long iter)
+static size_t pick_size(long iter, uint64_t* rng_state)
 {
     // phase changes every 20k iterations
     int phase = (iter / 20000) % 4;
     static const size_t lo[] = {16,   256,  4096, 64};
     static const size_t hi[] = {128, 2048, 32768, 512};
-    return lo[phase] + (size_t)(next_u64() % (hi[phase] - lo[phase]));
+    return lo[phase] + (size_t)(next_u64(rng_state) % (hi[phase] - lo[phase]));
 }
 
 void* stress_func(void* arg)
 {
     arg = arg;
+    uint64_t rng_state = RNG_SEED;
     Pareto_80_20_6_Data pareto_data;
     Pareto_80_20_6_Init(&pareto_data, (NUM_SLOTS / NUM_THREADS));
 
@@ -56,16 +55,18 @@ void* stress_func(void* arg)
 
     for(int time = 0; time < TEST_DURATION; time++)
     {
-        uint64_t r64 = next_u64();
+        uint64_t r64 = next_u64(&rng_state);
         table_id_t slot = Pareto_80_20_6_Rand(&pareto_data, (uint32_t)(r64 & 0xFFFFFFFF), (uint32_t)(r64 >> 32));
 
         if(slots[slot] == -1)
         {
-            size_t size = pick_size(time);
+            size_t size = pick_size(time, &rng_state);
             table_id_t token = salloc(size);
             if(token < 0)
             {
+                printf("%d\n", token);
                 perror("ALLOCATOR CRASH!!\n");
+                abort();
             }
             atomic_fetch_add(&total_needed, size);
             slots[slot] = token;
@@ -78,6 +79,7 @@ void* stress_func(void* arg)
             if(*(size_t*)dereference(slots[slot]) != sizes[slot])
             {
                 perror("HEAP CORRUPTION!!\n");
+                abort();
             }
             exit_dereference(slots[slot]);
             sfree(slots[slot]);
@@ -92,11 +94,11 @@ void* stress_func(void* arg)
         }
         if(time % 101 == 0)
         {
-            bubble_compact();
+            //bubble_compact();
         }
         if (time % 50000 == 0) {
             for (size_t i = 0; i < (NUM_SLOTS / NUM_THREADS); i++) {
-            if (slots[i] != -1 && (next_u64() % 10) < 7) {
+            if (slots[i] != -1 && (next_u64(&rng_state) % 10) < 7) {
                 sfree(slots[i]);
                 atomic_fetch_sub(&total_needed, sizes[i]);
                 slots[i] = -1;
@@ -112,7 +114,7 @@ void* stress_func(void* arg)
 
 int main(int argc, char const *argv[])
 {
-    heap_init(100000 * 4096, NUM_SLOTS + 10);
+    heap_init(50000 * 4096, NUM_SLOTS + 10);
     srand(RNG_SEED);
     (void)argc;
     file = fopen(argv[1], "a");

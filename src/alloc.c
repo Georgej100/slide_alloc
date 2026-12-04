@@ -1,29 +1,61 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <threads.h>
+#include <pthread.h>
 #include <stdio.h>
 #include "alloc.h"
 #include "assert.h"
 #include "masks.h"
 #include "master_table.h"
 #include "tagging.h"
+#include "compact.h"
 #include "heap_manager.h"
 #include "../lstack/lstack.h"
 
 heap_t global_heap;
+pthread_t compactor;
+
+void* compactor_run(void* arg)
+{
+    (void)arg;
+
+    while (1)
+    {
+        for (size_t i = 0; i < HEAP_COUNT; i++)
+        {
+            size_t free = atomic_load(&global_heap.slots[i].free);
+            size_t cap = global_heap.slots[i].capacity;
+
+            if((free / cap) > 0.25)
+            {
+                bubble_compact_slot(i);
+            }
+        }
+        
+    }
+    
+
+    return NULL;
+}
 
 int heap_init(size_t initial_size, size_t num_entries)
 {
     ASSERT_RET(initial_size > sizeof(heap_chunk_t) + 1, HEAP_INIT_LOW_MEMORY);
     ASSERT_RET(initial_size <= SIZE_MAX / HEAP_COUNT, HEAP_INIT_INVALID_MEMORY);
 
-    void* table = get_memory(num_entries * sizeof(table_entry_t));
-    if (table == NULL)
+    uint32_t* table_raws = get_memory(num_entries * sizeof(uint32_t));
+    if (table_raws == NULL)
     {
         return -1;
     }
 
-    master_table_init(table, num_entries);
+    _Atomic int8_t* table_refs = get_memory(num_entries * sizeof( _Atomic int8_t));
+    if (table_refs == NULL)
+    {
+        return -1;
+    }
+
+    master_table_init(table_raws, table_refs, num_entries);
 
     // One contiguous region, split into HEAP_COUNT slots.
     void* heap_memory = get_memory(initial_size * HEAP_COUNT);
@@ -49,6 +81,8 @@ int heap_init(size_t initial_size, size_t num_entries)
         };
         atomic_store(&slot->state, tmp);
     }
+
+    pthread_create(&compactor, NULL, &compactor_run, NULL);
 
     return HEAP_INIT_SUCCESS;
 }
@@ -79,11 +113,13 @@ table_id_t salloc(size_t size)
 
     size_t required = sizeof(heap_chunk_t) + size;
 
+    /*
     // Can never fit in any slot, so don't burn an id or cycle.
     if (required > global_heap.slot_capacity)
     {
         return HEAP_ALLOC_TOO_SMALL;
     }
+        */
 
     table_id_t id = get_next_id();
     if (id < 0)
@@ -95,6 +131,7 @@ table_id_t salloc(size_t size)
     size_t start = atomic_load(&global_heap.active);
     heap_chunk_t* chunk = NULL;
     int found = 0;
+    int slot = 0;
 
     for (size_t i = 0; i < HEAP_COUNT; i++)
     {
@@ -107,8 +144,12 @@ table_id_t salloc(size_t size)
                 atomic_store(&global_heap.active, idx);   // rotate
             }
             found = 1;
+            slot = idx;
             break;
+
         }
+
+        
     }
 
     if (!found)
@@ -118,9 +159,11 @@ table_id_t salloc(size_t size)
         return HEAP_ALLOC_TOO_SMALL;
     }
 
-    global_table[id].raw = ((char*)chunk + sizeof(heap_chunk_t)) - (char*)global_heap.memory;
+    chunk->slot = slot;
 
-    SET_TFLAG(global_table[id].reference_count, FLAG_SHIFT);
+    global_table_raws[id] = ((char*)chunk + sizeof(heap_chunk_t)) - (char*)global_heap.memory;
+
+    SET_TFLAG(global_table_refs[id], FLAG_SHIFT);
 
     setup_chunk(chunk, size, id, CHUNK_USE_MASK);
 
@@ -139,24 +182,26 @@ void setup_chunk(heap_chunk_t* chunk, size_t size, table_id_t id, uint8_t flags)
 
 int sfree(table_id_t id)
 {
-    int8_t entry = atomic_load(&global_table[id].reference_count);
+    int8_t entry = atomic_load(&global_table_refs[id]);
     for (;;) {
         if (!IS_TFLAG(entry, FLAG_SHIFT)) return 0;
         if (GET_TNORMAL(entry, FLAG_SHIFT) > 0) return -1;            // still referenced
         if (GET_TNORMAL(entry, FLAG_SHIFT) == -1) {                   // compactor is moving it
-            entry = atomic_load(&global_table[id].reference_count);
+            entry = atomic_load(&global_table_refs[id]);
             continue;
         }
         int8_t locked = entry;
         locked = -1;
-        if (atomic_compare_exchange_weak(&global_table[id].reference_count, &entry, locked)) break;
+        if (atomic_compare_exchange_weak(&global_table_refs[id], &entry, locked)) break;
     }
 
-    heap_chunk_t* chunk = global_heap.memory + global_table[id].raw - sizeof(heap_chunk_t);
+    heap_chunk_t* chunk = global_heap.memory + global_table_raws[id] - sizeof(heap_chunk_t);
     chunk->id = -1;
     CLEAR_FLAG(chunk->flags, CHUNK_USE_MASK);
 
-    atomic_store(&global_table[id].reference_count, 0);
+    atomic_store(&global_table_refs[id], 0);
+
+    atomic_fetch_add(&global_heap.slots[chunk->slot].free, chunk->size);
 
     ASSERT_RET(return_id(id) != MASTER_RETURN_UNUSED, -2);
     return 0;
@@ -170,7 +215,7 @@ void* dereference(table_id_t id)
         perror("INVALID ID\n");
     }
     
-    int8_t current = atomic_load(&global_table[id].reference_count);
+    int8_t current = atomic_load(&global_table_refs[id]);
     int8_t new = current;
 
     do
@@ -183,17 +228,17 @@ void* dereference(table_id_t id)
         new = current;
         
 
-        while(GET_TNORMAL(atomic_load(&global_table[id].reference_count), FLAG_SHIFT) == -1);
+        while(GET_TNORMAL(atomic_load(&global_table_refs[id]), FLAG_SHIFT) == -1);
         new += 1;
-    } while (!atomic_compare_exchange_weak(&global_table[id].reference_count, &current, new));
+    } while (!atomic_compare_exchange_weak(&global_table_refs[id], &current, new));
 
-    return global_table[id].raw + (void*)global_heap.memory;
+    return global_table_raws[id] + (void*)global_heap.memory;
     
 }
 
 int exit_dereference(table_id_t id)
 {
-    int8_t current = atomic_load(&global_table[id].reference_count);
+    int8_t current = atomic_load(&global_table_refs[id]);
     int8_t new = current;
 
     do
@@ -205,7 +250,7 @@ int exit_dereference(table_id_t id)
         new = current;
         new -= 1;
         SET_TFLAG(new, FLAG_SHIFT);
-    } while (!atomic_compare_exchange_weak(&global_table[id].reference_count, &current, new));
+    } while (!atomic_compare_exchange_weak(&global_table_refs[id], &current, new));
 
     return 0;
     

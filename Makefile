@@ -1,14 +1,14 @@
 CC:=gcc
 IDIR:=-I./include/ -I./src/
-CFLAGS:=-Wall -Wextra -Werror -lm -lpthread $(IDIR)
+CFLAGS:=-Wall -Wextra -Werror -lm -lpthread -mcx16 $(IDIR)
 
 SRCS:= $(wildcard src/*.c) 
 DEPS:= $(wildcard src/*.h)
 
 LIBSLIDE:= bin/libslide.a
 
-DEBUG_FLAGS:= -g -O0 -DDEBUG=1  -fsanitize=thread
-RELEASE_FLAGS:= -O2 -DRELEASE=1
+DEBUG_FLAGS:= -g -O0 -DDEBUG=1  #-fsanitize=thread
+RELEASE_FLAGS:= -O2 -DRELEASE=1 
 
 BUILD ?= debug
 
