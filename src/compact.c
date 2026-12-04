@@ -7,7 +7,40 @@
 #include "master_table.h"
 #include "heap_manager.h"
 #include "tagging.h"
+#include <sys/mman.h>
+#include <unistd.h>
+#include <stdint.h>
 
+#ifndef MADV_FREE
+#define MADV_FREE 8          // older headers; kernel needs >= 4.5
+#endif
+
+#define RELEASE_MIN (64 * 1024)   // don't bother with tiny tails
+
+static void slot_release_tail(heap_slot_t* slot)
+{
+    size_t page = (size_t)sysconf(_SC_PAGESIZE);
+
+    heap_state_t s = atomic_load(&slot->state);
+    char* tail_start = (char*)s.head;
+    char* tail_end   = tail_start + s.size;      // == end of slot
+
+    // Round inward so we only touch pages wholly inside the free tail.
+    uintptr_t start = ((uintptr_t)tail_start + page - 1) & ~(uintptr_t)(page - 1);
+    uintptr_t stop  = (uintptr_t)tail_end & ~(uintptr_t)(page - 1);
+
+    if (stop <= start || stop - start < RELEASE_MIN)
+        return;
+
+    // Claim the whole tail so salloc can't write into it mid-madvise.
+    heap_state_t claimed = { .head = (heap_chunk_t*)tail_end, .size = 0 };
+    if (!atomic_compare_exchange_strong(&slot->state, &s, claimed))
+        return;                                  // someone allocated; try next time
+
+    madvise((void*)start, stop - start, MADV_DONTNEED);
+
+    atomic_store(&slot->state, s);               // reopen the tail
+}
 enum State
 {
     FREE,
@@ -15,11 +48,14 @@ enum State
     OBSERVED,
 };
 
-int bubble_compact(void)
+/* Compacts a single slot. Returns bytes reclaimed. */
+int bubble_compact_slot(size_t slot_idx)
 {
+    heap_slot_t* slot = &global_heap.slots[slot_idx];
+
     size_t free_behind = 0;
-    heap_chunk_t* cur = global_heap.memory;
-    void* end = atomic_load(&global_heap.state).head;      // snapshot once
+    heap_chunk_t* cur = slot->memory;
+    void* end = atomic_load(&slot->state).head;      // snapshot once
 
     while ((void*)cur < end)
     {
@@ -36,12 +72,12 @@ int bubble_compact(void)
             for (;;)
             {
                 if (!IS_TFLAG(exp, FLAG_SHIFT)) { st = FREE; break; }
-                if (GET_TNORMAL(exp, FLAG_SHIFT) != 0)            { st = OBSERVED; break; }
+                if (GET_TNORMAL(exp, FLAG_SHIFT) != 0) { st = OBSERVED; break; }
 
-                int8_t lock = exp;                    // rebuilt every try
+                int8_t lock = exp;
                 lock = -1;
                 SET_TFLAG(lock, FLAG_SHIFT);
-                
+
                 if (atomic_compare_exchange_weak(&entry->reference_count, &exp, lock))
                 {
                     void* rw = entry->raw + global_heap.memory;
@@ -88,19 +124,31 @@ int bubble_compact(void)
         cur = next;
     }
 
-    if (free_behind == 0) return 0;                       // fixes #
+    if (free_behind == 0) return 0;
 
     heap_chunk_t* gap = (void*)cur - free_behind;
-    heap_state_t s = atomic_load(&global_heap.state);
-    while (s.head == (void*)cur)
+    heap_state_t s = atomic_load(&slot->state);
+    while (s.head == cur)
     {
         heap_state_t n = { .head = gap, .size = s.size + free_behind };
-        if (atomic_compare_exchange_strong(&global_heap.state, &s, n))
+        if (atomic_compare_exchange_strong(&slot->state, &s, n))
             return free_behind;
     }
     gap->size = free_behind - sizeof(heap_chunk_t);
     gap->id = -1;
     gap->flags = 0;
-   
+
     return free_behind;
+}
+
+/* Compacts every slot. Returns total bytes reclaimed. */
+int bubble_compact(void)
+{
+    int total = 0;
+    for (size_t i = 0; i < HEAP_COUNT; i++)
+    {
+        total += bubble_compact_slot(i);
+        slot_release_tail(&global_heap.slots[i]);
+    }
+    return total;
 }

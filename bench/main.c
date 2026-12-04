@@ -50,7 +50,7 @@ int main(void)
         pthread_join(thread[i], NULL);
     }
 
-    print_heap();
+    //print_heap();
     //print_master_table(&master_table);
     
     
@@ -65,7 +65,7 @@ int main(void)
 
     
     
-    print_heap();
+    //print_heap();
     //print_master_table();
 
     while(1) {}

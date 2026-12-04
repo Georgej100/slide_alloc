@@ -1,6 +1,6 @@
 CC:=gcc
 IDIR:=-I./include/ -I./src/
-CFLAGS:=-Wall -Wextra -Werror -lm -lpthread $(IDIR)
+CFLAGS:=-Wall -Wextra -Werror -fsanitize=thread -lm -lpthread $(IDIR)
 
 SRCS:= $(wildcard src/*.c) 
 DEPS:= $(wildcard src/*.h)

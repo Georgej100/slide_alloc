@@ -15,88 +15,114 @@ heap_t global_heap;
 int heap_init(size_t initial_size, size_t num_entries)
 {
     ASSERT_RET(initial_size > sizeof(heap_chunk_t) + 1, HEAP_INIT_LOW_MEMORY);
+    ASSERT_RET(initial_size <= SIZE_MAX / HEAP_COUNT, HEAP_INIT_INVALID_MEMORY);
 
     void* table = get_memory(num_entries * sizeof(table_entry_t));
-    if(table == NULL)
+    if (table == NULL)
     {
         return -1;
     }
 
     master_table_init(table, num_entries);
 
-    void* heap_memory = get_memory(initial_size);
-        if(heap_memory == NULL)
-        {
-            return -1;
-        }
+    // One contiguous region, split into HEAP_COUNT slots.
+    void* heap_memory = get_memory(initial_size * HEAP_COUNT);
+    if (heap_memory == NULL)
+    {
+        return -1;
+    }
 
-        global_heap.master_table = &global_table_state;
-        global_heap.memory = heap_memory;  
-        
-        heap_chunk_t* first = (heap_chunk_t*)heap_memory;
-        first->size = (initial_size) - sizeof(heap_chunk_t);
-        CLEAR_FLAG(first->flags, CHUNK_USE_MASK);
+    global_heap.master_table = &global_table_state;
+    global_heap.memory = heap_memory;
+    global_heap.slot_capacity = initial_size;
+    atomic_store(&global_heap.active, 0);
+
+    for (size_t i = 0; i < HEAP_COUNT; i++)
+    {
+        heap_slot_t* slot = &global_heap.slots[i];
+        slot->memory = (char*)heap_memory + i * initial_size;
+        slot->capacity = initial_size;
 
         heap_state_t tmp = {
-            .head = first,
+            .head = (heap_chunk_t*)slot->memory,
             .size = initial_size,
         };
-
-        atomic_store(&global_heap.state, tmp);
+        atomic_store(&slot->state, tmp);
+    }
 
     return HEAP_INIT_SUCCESS;
 }
 
-table_id_t salloc(size_t size)
-{    
-    //fprintf(stdout, "%ld\n", atomic_load(&global_heap.state).size);
-    ASSERT_RET(size > 0, HEAP_ALLOC_TOO_SMALL);
-
-    heap_state_t current = atomic_load(&global_heap[heap_code].state);
+/* Try to bump-allocate `required` bytes from one slot. 1 = success, 0 = full. */
+static int slot_reserve(heap_slot_t* slot, size_t required, heap_chunk_t** out)
+{
+    heap_state_t current = atomic_load(&slot->state);
     heap_state_t next;
+
+    do
+    {
+        if (current.size < required)
+        {
+            return 0;
+        }
+        next.head = (heap_chunk_t*)((char*)current.head + required);
+        next.size = current.size - required;
+    } while (!atomic_compare_exchange_weak(&slot->state, &current, next));
+
+    *out = current.head;
+    return 1;
+}
+
+table_id_t salloc(size_t size)
+{
+    ASSERT_RET(size > 0, HEAP_ALLOC_TOO_SMALL);
 
     size_t required = sizeof(heap_chunk_t) + size;
 
-    table_id_t id = get_next_id();
+    // Can never fit in any slot, so don't burn an id or cycle.
+    if (required > global_heap.slot_capacity)
+    {
+        return HEAP_ALLOC_TOO_SMALL;
+    }
 
+    table_id_t id = get_next_id();
     if (id < 0)
     {
         perror("NO IDS");
         return HEAP_ALLOC_NO_IDS;
     }
 
-    do
+    size_t start = atomic_load(&global_heap.active);
+    heap_chunk_t* chunk = NULL;
+    int found = 0;
+
+    for (size_t i = 0; i < HEAP_COUNT; i++)
     {
-        
-        if(current.size < required)
+        size_t idx = (start + i) % HEAP_COUNT;
+
+        if (slot_reserve(&global_heap.slots[idx], required, &chunk))
         {
-            return_id(id);
-            perror("NO SPACE\n");
-            return HEAP_ALLOC_TOO_SMALL;
+            if (i != 0)
+            {
+                atomic_store(&global_heap.active, idx);   // rotate
+            }
+            found = 1;
+            break;
         }
-        next = current;
+    }
 
-        next.head = (void*)current.head + required;
+    if (!found)
+    {
+        return_id(id);
+        perror("NO SPACE\n");
+        return HEAP_ALLOC_TOO_SMALL;
+    }
 
-        next.size = (next.size - required);
+    global_table[id].raw = ((char*)chunk + sizeof(heap_chunk_t)) - (char*)global_heap.memory;
 
-    } while (!atomic_compare_exchange_weak(
-        &global_heap[heap_code].state,
-        &current,
-        next
-    ));
-
-    //printf("%ld\n", next.size);
-
-
-    heap_chunk_t* chunk = current.head;
-
-    global_table[id].raw = ((void*)chunk + sizeof(heap_chunk_t)) - global_heap[heap_code].memory;
-    
     SET_TFLAG(global_table[id].reference_count, FLAG_SHIFT);
 
-    setup_chunk((void*)chunk, size, id, CHUNK_USE_MASK);
-
+    setup_chunk(chunk, size, id, CHUNK_USE_MASK);
 
     return id;
 }
@@ -106,8 +132,10 @@ void setup_chunk(heap_chunk_t* chunk, size_t size, table_id_t id, uint8_t flags)
     ATOMIC_SET_FLAG(&chunk->flags, flags);
     chunk->size = size;
     chunk->id = id;
-    
 }
+
+/* sfree, dereference and exit_dereference are unchanged: raw is still an
+ * offset from global_heap.memory, which now spans all slots. */
 
 int sfree(table_id_t id)
 {
@@ -124,7 +152,7 @@ int sfree(table_id_t id)
         if (atomic_compare_exchange_weak(&global_table[id].reference_count, &entry, locked)) break;
     }
 
-    heap_chunk_t* chunk = global_heap[heap_code].memory + global_table[id].raw - sizeof(heap_chunk_t);
+    heap_chunk_t* chunk = global_heap.memory + global_table[id].raw - sizeof(heap_chunk_t);
     chunk->id = -1;
     CLEAR_FLAG(chunk->flags, CHUNK_USE_MASK);
 

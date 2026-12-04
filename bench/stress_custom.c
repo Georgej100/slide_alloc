@@ -28,7 +28,7 @@ static inline uint64_t next_u64(void) {
     return z ^ (z >> 31);
 }
 
-/*
+
 static size_t pick_size(long iter)
 {
     // phase changes every 20k iterations
@@ -36,7 +36,7 @@ static size_t pick_size(long iter)
     static const size_t lo[] = {16,   256,  4096, 64};
     static const size_t hi[] = {128, 2048, 32768, 512};
     return lo[phase] + (size_t)(next_u64() % (hi[phase] - lo[phase]));
-}*/
+}
 
 void* stress_func(void* arg)
 {
@@ -50,6 +50,7 @@ void* stress_func(void* arg)
     for (table_id_t i = 0; i < (NUM_SLOTS / NUM_THREADS); i++)
     {
         slots[i] = -1;
+        sizes[i] = 0;
     }
     
 
@@ -60,7 +61,7 @@ void* stress_func(void* arg)
 
         if(slots[slot] == -1)
         {
-            size_t size = rand_inv_size(MAX_ALLOC_SIZE) + MIN_ALLOC_SIZE;
+            size_t size = pick_size(time);
             table_id_t token = salloc(size);
             if(token < 0)
             {
@@ -84,13 +85,18 @@ void* stress_func(void* arg)
             slots[slot] = -1;
             
         }
-        if(time % 10)
+        if(time % 10 == 0)
         {
             fprintf(file, "%ld, %ld\n", total_needed / 1024, get_current_rss());
+            
+        }
+        if(time % 101 == 0)
+        {
+            bubble_compact();
         }
         if (time % 50000 == 0) {
             for (size_t i = 0; i < (NUM_SLOTS / NUM_THREADS); i++) {
-            if (slots[i] && (next_u64() % 10) < 7) {
+            if (slots[i] != -1 && (next_u64() % 10) < 7) {
                 sfree(slots[i]);
                 atomic_fetch_sub(&total_needed, sizes[i]);
                 slots[i] = -1;
@@ -106,7 +112,7 @@ void* stress_func(void* arg)
 
 int main(int argc, char const *argv[])
 {
-    heap_init(SIZE_MAX, NUM_SLOTS + 10);
+    heap_init(100000 * 4096, NUM_SLOTS + 10);
     srand(RNG_SEED);
     (void)argc;
     file = fopen(argv[1], "a");

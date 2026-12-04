@@ -28,7 +28,7 @@ int master_table_init(void* entries, size_t num)
 
     }
 
-    memset(entries, 0, num * sizeof(table_entry_t));
+    //memset(entries, 0, num * sizeof(table_entry_t));
     return MASTER_INIT_SUCCESS;
 }
 

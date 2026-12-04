@@ -27,7 +27,7 @@ static inline uint64_t next_u64(void) {
     return z ^ (z >> 31);
 }
 
-/*
+
 static size_t pick_size(long iter)
 {
     // phase changes every 20k iterations
@@ -35,7 +35,7 @@ static size_t pick_size(long iter)
     static const size_t lo[] = {16,   256,  4096, 64};
     static const size_t hi[] = {128, 2048, 32768, 512};
     return lo[phase] + (size_t)(next_u64() % (hi[phase] - lo[phase]));
-}*/
+}
 
 void* stress_func(void* arg)
 {
@@ -54,7 +54,7 @@ void* stress_func(void* arg)
 
         if(slots[slot] == NULL)
         {
-            size_t size = rand_inv_size(MAX_ALLOC_SIZE) + MIN_ALLOC_SIZE;
+            size_t size = pick_size(time);
             void* token = malloc(size);
             if(token == NULL)
             {
@@ -77,7 +77,7 @@ void* stress_func(void* arg)
             slots[slot] = NULL;
             
         }
-        if(time % 10)
+        if(time % 10 == 0)
         {
             fprintf(file, "%ld, %ld\n", total_needed / 1024, get_current_rss());
         }
